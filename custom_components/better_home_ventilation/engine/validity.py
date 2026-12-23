@@ -19,6 +19,8 @@ from .models import InputSummary, InputValue, Options, is_unavailable
 CO2_RANGE: Final = (100.0, 10000.0)
 #: Plausibility range of relative humidity in % (inclusive).
 HUMIDITY_RANGE: Final = (0.0, 100.0)
+#: Plausibility range of indoor and outdoor temperatures in °C (inclusive).
+TEMPERATURE_RANGE: Final = (-50.0, 60.0)
 #: Cooking sensors (IAQ index, VOC, …) have no common unit: any finite value.
 ANY_RANGE: Final = (-math.inf, math.inf)
 
@@ -83,7 +85,8 @@ class Readings:
     """Valid input values of one evaluation, in configuration order.
 
     ``detectors`` holds the valid values of the bathroom humidity and cooking
-    sensors (0.3), which feed only the detectors.
+    sensors (0.3), which feed only the detectors. The temperatures (°C) and
+    the outdoor humidity feed only the summer operation (0.4).
     """
 
     co2: tuple[tuple[str, float], ...]
@@ -91,6 +94,9 @@ class Readings:
     invalid: tuple[str, ...]
     presence_home: bool | None
     detectors: Mapping[str, float] = field(default_factory=dict)
+    indoor_temperature: tuple[tuple[str, float], ...] = ()
+    outdoor_temperature: float | None = None
+    outdoor_humidity: float | None = None
 
     def summary(self) -> InputSummary:
         """Aggregate the readings for the decision record."""
@@ -126,7 +132,8 @@ def read_inputs(
     """Validate the room and detector inputs and evaluate presence.
 
     Invalid bathroom humidity and cooking sensors are invalid inputs as well
-    (``invalid_inputs``, problem ``inputs_invalid``).
+    (``invalid_inputs``, problem ``inputs_invalid``), and so are the sensors
+    of the summer operation and an unavailable season or lock entity.
     """
     invalid: list[str] = []
 
@@ -156,6 +163,20 @@ def read_inputs(
             *collect(options.cooking_sensors, ANY_RANGE),
         )
     )
+    indoor = collect(options.indoor_temperature_sensors, TEMPERATURE_RANGE)
+
+    def single(entity_id: str | None, valid_range: tuple[float, float]) -> float | None:
+        values = collect((entity_id,) if entity_id else (), valid_range)
+        return values[0][1] if values else None
+
+    outdoor_temperature = single(options.outdoor_temperature_sensor, TEMPERATURE_RANGE)
+    outdoor_humidity = single(options.outdoor_humidity_sensor, HUMIDITY_RANGE)
+    for entity_id in (options.season_entity, options.bypass_lock_entity):
+        if entity_id is None or entity_id in invalid:
+            continue
+        value = states.get(entity_id)
+        if value is None or is_unavailable(value.state):
+            invalid.append(entity_id)
     presence_home = (
         any(is_home(states.get(entity_id)) for entity_id in options.presence_entities)
         if options.presence_entities
@@ -167,4 +188,7 @@ def read_inputs(
         invalid=tuple(invalid),
         presence_home=presence_home,
         detectors=detectors,
+        indoor_temperature=indoor,
+        outdoor_temperature=outdoor_temperature,
+        outdoor_humidity=outdoor_humidity,
     )

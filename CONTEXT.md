@@ -113,6 +113,13 @@ _Avoid_: mode (for the season), operating mode
 The path that lets outdoor air past the heat exchanger, so it is not warmed by the extract air; opened by the integration for free cooling in summer.
 _Avoid_: summer bypass valve, bypass mode
 
+**Dew point**:
+The temperature at which the moisture of the air condenses; compared between outdoors and indoors to tell which air is drier.
+_Avoid_: relative humidity (for this comparison)
+
+**Bypass lock**:
+An optional entity that keeps the bypass closed while it is on, for example the dew point lock of a floor cooling.
+
 **Bypass boost**:
 The raised flow while the bypass is open for cooling, with its own cap at night.
 _Avoid_: cooling boost, night flush

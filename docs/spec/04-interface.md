@@ -40,6 +40,8 @@ Entities are `available` as long as the controller runs; they do not become unav
 | `safety_override` | switch | 0.2 | – | at least one `warning_source` subentry | on = active warnings are overridden. Turning on = `override_safety()`; turning off = remove overrides (shuts down again if a warning is active). Without an active warning, turning on has no effect and the switch returns to off |
 | `shower_detected` | binary_sensor | 0.3 | – | `bathroom_humidity_sensors` set | no device class, icon `mdi:shower`. On while a shower auto boost is active (also behind a pause, a user boost or while control is disabled). No attributes: baseline and deadline are in the diagnostics |
 | `cooking_detected` | binary_sensor | 0.3 | – | `cooking_sensors` or `cooking_trigger` set | no device class, icon `mdi:stove`. On while a cooking auto boost is active, as `shower_detected` |
+| `season` | sensor | 0.4 | – | `outdoor_temperature_sensor` or `season_entity` set | `device_class` enum: `summer`, `winter`; unknown until determined. Attributes `outdoor_mean` (rolling 24 h mean, °C) and `outdoor_mean_hours` (hours with values, 18 needed) |
+| `bypass` | binary_sensor | 0.4 | – | `bypass_entity` set | `device_class` `opening`. The position the bypass entity **shows**: on = open; unknown for any other state (e.g. "Auto") or while unavailable. Attributes: `target` (`open`/`closed`), `reason` ([07-summer.md](07-summer.md#bypass-position-bhv-61)), `indoor_temperature`, `outdoor_temperature`, `indoor_dew_point`, `outdoor_dew_point` (°C) |
 
 Rules applied (quality scale `entity-category`, `entity-device-class`, `entity-translations`, `icon-translations`, `has-entity-name`):
 
@@ -56,7 +58,7 @@ Commands from the buttons, the control switch and the profile select carry `sour
 
 ### Reasons (`reason` sensor options)
 
-`minimum`, `co2`, `humidity_high`, `co2_and_humidity_high`, `dryness_protection`, `away`, `quiet_limit`, `fallback`, `boost`, `shower`, `cooking`, `off`, `safety_off`.
+`minimum`, `co2`, `humidity_high`, `co2_and_humidity_high`, `dryness_protection`, `away`, `quiet_limit`, `fallback`, `boost`, `shower`, `cooking`, `bypass_boost`, `off`, `safety_off`.
 
 `co2_and_humidity_high` (en "CO₂ and humidity", de „CO₂ und Feuchte“, icon `mdi:cloud-percent`): CO₂ and humidity-high ask for about the same flow ([02-control.md](02-control.md#reason)).
 
@@ -70,7 +72,7 @@ Commands from the buttons, the control switch and the profile select carry `sour
 | `target` | flow the active mode asks for, before shaping |
 | `written`, `last_write` | last value written to the unit (flow) and its time (timestamp) |
 | `actuator_value` | current native actuator value |
-| `contributions` | dict: `minimum`, `co2`, `humidity_high`, `fallback`, `boost`, `shower`, `cooking` (flow or `None`) |
+| `contributions` | dict: `minimum`, `co2`, `humidity_high`, `fallback`, `boost`, `shower`, `cooking`, `bypass_boost` (flow or `None`) |
 | `co2_max`, `co2_max_entity` | highest valid CO₂ and its entity |
 | `humidity_max`, `humidity_max_entity`, `humidity_mean` | living humidity |
 | `limits` | list of active limits: `away`, `quiet`, `dry` |
@@ -83,7 +85,7 @@ Attributes that change on every evaluation but have no value for history (`actua
 
 ### Problem attributes
 
-`problems`: list of `{key, entity_id?, since}` of the problems that persist longer than `problem_delay` (the ones that turn the sensor on); `entity_id` is omitted for problems without an entity. Keys: `actuator_unavailable`, `not_ready`, `write_failed`, `write_mismatch`, `inputs_invalid`, `no_valid_co2`, `warning_source_unavailable`, `warning_details_failed`, `missing_entity`, `missing_notify_service`. `missing_entity` has the id of the missing entity (the device id for a warning source device).
+`problems`: list of `{key, entity_id?, since}` of the problems that persist longer than `problem_delay` (the ones that turn the sensor on); `entity_id` is omitted for problems without an entity. Keys: `actuator_unavailable`, `not_ready`, `write_failed`, `write_mismatch`, `bypass_mismatch` (the bypass entity does not take the position after 3 attempts, 0.4), `inputs_invalid`, `no_valid_co2`, `warning_source_unavailable`, `warning_details_failed`, `missing_entity`, `missing_notify_service`. `missing_entity` has the id of the missing entity (the device id for a warning source device).
 
 ## Services
 
@@ -108,6 +110,7 @@ Services return nothing.
 |---|---|---|
 | `better_home_ventilation_mode_changed` | resolved mode changed | see [03-modes.md](03-modes.md#mode-change-events) |
 | `better_home_ventilation_readiness_corrected` | a readiness condition was auto-corrected | `entry_id`, `entity_id`, `from_state`, `to_state` |
+| `better_home_ventilation_bypass_changed` | the integration changed the bypass position (0.4) | `entry_id`, `device_id`, `name`, `position` (`open`, `closed`), `reason` |
 
 ## Logbook
 
@@ -116,6 +119,8 @@ Services return nothing.
 - name: device name (a name given by the user wins), otherwise `name` from the event
 - message (translated): e.g. "switched to Boost (button, until 18:30)", "safety shutdown: <headline>", "safety override by user", "back to Automatic (timeout)". The details are the command source for `trigger: command`, otherwise the trigger; "until" comes from `ends_at` of the event (with the date if it is not the day of the event).
 - `entity_id`: the `mode` sensor, so the entry shows up on the device page.
+
+`better_home_ventilation_bypass_changed` (0.4) is described as "opened the bypass (cooling with outdoor air)" / "closed the bypass (winter)", linked to the `bypass` binary sensor: templates `logbook_bypass_open`/`logbook_bypass_closed` from `common`, the reason from the state translations of the sensor's `reason` attribute.
 
 Translation (decided 2026-10-16 for M5): the logbook has no translation support for descriptions, and the describe callback is synchronous (`homeassistant.components.logbook`, HA 2026.4 and 2026.10; none of the core logbook platforms translates its message). The message is built from the integration's cached backend translations in the server language (`hass.config.language`, English as fallback): sentence templates, sources and triggers from `common` (`logbook_switched_to`, `logbook_back_to`, `logbook_until`, `logbook_source_<source>`, `logbook_trigger_<trigger>`), mode names from the state translations of the `mode` sensor. The text is therefore in the server language, not in each user's frontend language.
 

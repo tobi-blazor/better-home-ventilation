@@ -19,7 +19,7 @@ the time zone of ``--tz``. ``options.json`` is the ``options`` of an entry or
 a diagnostics download of a running entry.
 
 Simplifications: the unit follows every write at once (no verification), the
-actuator and off actuator rows of the CSV are ignored, readiness conditions
+actuator, off actuator and bypass rows of the CSV are ignored, readiness conditions
 and warning sources are left out, there are no manual commands, and
 ``last_reported`` is unknown unless ``--stale`` is given (recordings usually
 hold only changes, so an unchanged sensor would look stale).
@@ -60,6 +60,7 @@ from engine.models import (  # noqa: E402
     Options,
     Profile,
     ScheduleAt,
+    SetBypass,
     Snapshot,
     TurnOff,
     TurnOn,
@@ -86,6 +87,9 @@ DECISION_COLUMNS = (
     "humidity_max",
     "humidity_mean",
     "limits",
+    "season",
+    "bypass",
+    "bypass_reason",
     "write_blocked_by",
     "invalid_inputs",
     "problems",
@@ -208,6 +212,7 @@ class Unit:
         self._stopped = stopped
         self._running = "on" if stopped == "off" else "off"
         self.off_state: str | None = self._running if options.off_entity else None
+        self.bypass_state: str | None = options.bypass_closed_state
 
     def actuator(self) -> ActuatorSnapshot:
         """Return the engine view of the actuator."""
@@ -234,6 +239,8 @@ class Unit:
             self.off_state = self._stopped
         elif isinstance(effect, TurnOn) and self.off_state is not None:
             self.off_state = self._running
+        elif isinstance(effect, SetBypass):
+            self.bypass_state = effect.state
         return False
 
 
@@ -252,7 +259,7 @@ def replay(
     Home Assistant.
     """
     options = Options.from_mapping(raw_options)
-    ignored = {options.actuator, options.off_entity}
+    ignored = {options.actuator, options.off_entity, options.bypass_entity}
     period = (
         interval
         if interval is not None
@@ -287,6 +294,8 @@ def replay(
                     state=row.state, last_reported=row.time if stale else None
                 )
             index += 1
+        if options.bypass_entity is not None:
+            states[options.bypass_entity] = InputValue(state=unit.bypass_state)
         snapshot = Snapshot(
             now=now,
             started_at=start,
@@ -489,6 +498,11 @@ def write_decisions(report: Report, out: TextIO) -> None:
                 _number(inputs.h_max),
                 _number(inputs.h_mean),
                 " ".join(decision.limits),
+                decision.season or "",
+                ("open" if decision.bypass.open else "closed")
+                if decision.bypass
+                else "",
+                decision.bypass.reason if decision.bypass else "",
                 decision.write_blocked_by or "",
                 " ".join(decision.invalid_inputs),
                 " ".join(sorted({str(problem.key) for problem in decision.problems})),

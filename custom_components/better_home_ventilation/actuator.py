@@ -44,6 +44,7 @@ from .engine.models import (
     OffActuatorSnapshot,
     Options,
     ProblemKey,
+    SetBypass,
     WriteFlow,
     entity_domain,
     is_unavailable,
@@ -338,6 +339,19 @@ class ActuatorWriter:
                 effect.to_state,
             )
             return False
+        return await self._async_call(domain, service, data)
+
+    async def async_set_bypass(self, effect: SetBypass) -> bool:
+        """Set the bypass entity to its open or closed state (BHV-61).
+
+        The engine compares the entity in every evaluation and repeats the
+        call if needed, so there is no verification here.
+        """
+        domain, service, data = _correction_service(
+            CorrectReadiness(
+                entity_id=effect.entity_id, to_state=effect.state, from_state=None
+            )
+        )
         return await self._async_call(domain, service, data)
 
     # --- Internals -----------------------------------------------------------------

@@ -4,7 +4,7 @@ Demand-controlled ventilation for central home ventilation units (MVHR / HRV / E
 
 One integration instead of a pile of helpers, template sensors and automations: pick the entity that sets your unit's flow and your room sensors in a dialog, and Better Home Ventilation calculates the flow the unit should run at, writes it calmly to the unit and tells you why it chose that value.
 
-> **Status: 0.3.0.** Contains the demand control, profiles, boost and pause, the safety shutdown on hazard warnings with phone notifications, voice control, diagnostics and repairs, and automatic boosts on showering and cooking. Summer operation with bypass control is planned for 0.4. See [Not included yet](#not-included-yet).
+> **Status: 0.3.0.** Contains the demand control, profiles, boost and pause, the safety shutdown on hazard warnings with phone notifications, voice control, diagnostics and repairs, and automatic boosts on showering and cooking. Summer operation with bypass control is in the main branch and comes with 0.4. See [Not included yet](#not-included-yet).
 
 ## Contents
 
@@ -21,6 +21,7 @@ One integration instead of a pile of helpers, template sensors and automations: 
 - [Profiles](#profiles)
 - [How the setpoint is calculated](#how-the-setpoint-is-calculated)
 - [Automatic boosts](#automatic-boosts)
+- [Summer operation](#summer-operation)
 - [When the setpoint is updated](#when-the-setpoint-is-updated)
 - [Entities](#entities)
 - [Actions](#actions)
@@ -45,6 +46,7 @@ One integration instead of a pile of helpers, template sensors and automations: 
 - **Calm output.** A minimum time between changes, a maximum step per change, an asymmetric dead band and rounding to a flow step: no flapping between two values. Boosts, pauses and profile changes act at once.
 - **Boost and pause.** Buttons and actions for a boost (level and duration, pressing again extends it) and a pause (for a duration or until resumed). Stopping the unit at the unit itself counts as a pause.
 - **Automatic boosts.** A fast humidity rise in a bathroom or an air quality rise in the kitchen (or the hob or hood switching on) raises the flow until the air is back to normal, capped at night.
+- **Free cooling in summer.** On cool nights the unit's bypass is opened and the flow raised, but only while the outdoor air is cooler and drier than indoors.
 - **Robust.** Failed, stale or implausible sensor values are ignored, never read as 0. Without any valid CO₂ sensor a fallback flow is used. Readiness conditions (for example a control mode the unit must be in) are checked and can be corrected automatically. Boost, pause, profile and the control switch survive restarts.
 - **Traceable.** A setpoint sensor carries the full decision (mode, reason, every contribution, limits, invalid inputs, why nothing was written) as attributes; a reason sensor and a mode sensor make the history readable; every mode change appears in the logbook.
 
@@ -54,7 +56,6 @@ Works with any unit Home Assistant can control through a `number` (m³/h or %), 
 
 | Feature | Planned for |
 |---|---|
-| Season detection, bypass control (free cooling on summer nights with a dew point check) and a bypass boost | 0.4 |
 | Public repository in the HACS default list, brand images | 1.0 |
 
 ## Use cases
@@ -79,6 +80,7 @@ Works with any unit Home Assistant can control through a `number` (m³/h or %), 
 
 - Optional: an **off actuator** that stops the unit, such as a standby `switch` or `input_boolean` (you choose which state means "stopped"), or a `fan` that is turned off. Without one, "off" means the lowest actuator value, which some units do not take as a stop; such units need an off actuator.
 - At least one room **CO₂ sensor** (device class `carbon_dioxide`) or room **humidity sensor** (device class `humidity`).
+- Optional, for [free cooling in summer](#summer-operation): a `select` or `switch` that sets the unit's bypass, an outdoor temperature and an outdoor humidity sensor, and indoor temperature sensors.
 - Optional: presence entities (persons, device trackers, zones, binary sensors, input booleans) for the away limit.
 
 One entry controls exactly one unit through one actuator. Several units need several entries; one actuator can only be used by one entry.
@@ -148,7 +150,7 @@ The entry is created with all other settings at their defaults. Presence entitie
 
 ### Changing the settings later
 
-Open the integration page: in **Settings → Devices & services → Devices**, open the controller's device (named after the entry, for example "Ventilation") and follow its link to **Better Home Ventilation**. Select **Configure** on the entry. (From **Settings → Devices & services → Helpers**, the settings of any of its entities also offer the options.) The menu **Ventilation settings** offers the steps **Actuator**, **Inputs**, **Control**, **Boosts**, **Safety** and **Notifications**. Saving a step applies it right away (the entry is reloaded; a running boost or pause continues).
+Open the integration page: in **Settings → Devices & services → Devices**, open the controller's device (named after the entry, for example "Ventilation") and follow its link to **Better Home Ventilation**. Select **Configure** on the entry. (From **Settings → Devices & services → Helpers**, the settings of any of its entities also offer the options.) The menu **Ventilation settings** offers the steps **Actuator**, **Inputs**, **Control**, **Boosts**, **Summer**, **Safety** and **Notifications**. Saving a step applies it right away (the entry is reloaded; a running boost or pause continues).
 
 Readiness conditions are added on the same page with **Add readiness condition** ([below](#readiness-conditions)).
 
@@ -304,6 +306,46 @@ Section **Automatic boosts** (collapsed):
 | `auto_boost_cooldown` | Cooldown | 10 min | | After an automatic boost ends, its sensor cannot start a new one for this time. |
 
 Errors: a level or the quiet cap outside minimum flow to max flow; a sensor used in more than one input group; a selected entity does not exist.
+
+### Summer
+
+How it works: [Summer operation](#summer-operation).
+
+Section **Season**:
+
+| Key | UI name | Default | Range | Meaning |
+|---|---|---|---|---|
+| `outdoor_temperature_sensor` | Outdoor temperature | none | | Sensor in the shade, not in the supply duct after the exchanger. Needed for the season (without a season entity) and for the bypass. |
+| `season_threshold` | Summer from | 15 °C | 5–25 | Summer starts when the mean of the last 24 hours reaches this value. |
+| `season_hysteresis` | Hysteresis | 2 K | 0–5 | Winter starts when the mean falls below the threshold by more than this. |
+| `season_entity` | Season entity | none | | Optional, has priority over the temperature: a helper of your own or, for example, the cooling mode of a heat pump. |
+| `season_summer_states` | Summer states | none (= on) | | States of the season entity that mean summer. Required for entities other than on/off. The list offers the options of the saved season entity; own values can be typed. |
+
+Section **Bypass**:
+
+| Key | UI name | Default | Range | Meaning |
+|---|---|---|---|---|
+| `bypass_entity` | Bypass entity | none | | `select`, `input_select`, `switch` or `input_boolean` that sets the bypass. Without it only the season is shown. |
+| `indoor_temperature_sensors` | Indoor temperatures | none | | Room temperature sensors; their mean counts. |
+| `outdoor_humidity_sensor` | Outdoor humidity | none | | For the dew point. |
+| `bypass_lock_entity` | Lock | none | | Optional: keeps the bypass closed while it is on or unavailable. |
+| `bypass_indoor_target` | Cool from | 24 °C | 18–30 | The bypass opens from this indoor temperature. |
+| `bypass_hysteresis` | Hysteresis | 1 K | 0–5 | It cools down to this much below **Cool from**. |
+| `bypass_temperature_difference` | Temperature difference | 2 K | 0–10 | The outdoor air must be this much cooler to open. |
+| `bypass_dew_point_margin` | Dew point margin | 1 K | 0–10 | The outdoor dew point must be this much lower to open. |
+| `bypass_outdoor_min` | Lowest outdoor temperature | 10 °C | 0–20 | Below this the bypass stays closed. |
+
+Section **Bypass boost**:
+
+| Key | UI name | Default | Range | Meaning |
+|---|---|---|---|---|
+| `bypass_boost_enabled` | Bypass boost | on | | Raise the flow while the open bypass cools. |
+| `bypass_boost_flow` | Flow | 300 m³/h (75 % of max) | minimum–max | Flow while cooling. A higher demand still wins. |
+| `bypass_boost_night_flow` | Cap at night | 200 m³/h (50 % of max) | 0 or minimum–max | Highest flow of the bypass boost in the night window, and all day in the quiet profile. 0: no bypass boost at night. |
+
+With a bypass entity the step **Bypass positions** follows: the state that means **Open** (`bypass_open_state`) and the state that means **Closed** (`bypass_closed_state`). Do not choose an automatic mode of the unit.
+
+Errors: a needed sensor is missing (outdoor temperature and humidity, an indoor temperature, a room humidity sensor in **Inputs**); the bypass entity is already the actuator, the off actuator or a readiness condition; a sensor used in more than one input group; a flow outside its range; the same state for both positions; a season entity without summer states.
 
 ### Safety
 
@@ -501,6 +543,7 @@ The **Reason** sensor names the rule or mode that determined the setpoint:
 | `off` | a pause |
 | `safety_off` | a safety shutdown or the wait for the restart confirmation ([warning sources](#warning-sources)) |
 | `shower`, `cooking` | an [automatic boost](#automatic-boosts) after a shower or while cooking |
+| `bypass_boost` | the raised flow while the open bypass cools ([summer operation](#summer-operation)); shown as "Bypass cooling" |
 
 During a boost the reason is the automatic rule (for example `co2`) when the automatic demand is higher than the boost level.
 
@@ -536,6 +579,30 @@ Two detections raise the flow on their own while someone showers or cooks, and r
 4. For the kitchen, look at the typical rise of your sensor while cooking: VOC sensors in ppb may rise by several hundred, IAQ indexes by 50–150. Set **Rise** to about half of a typical cooking rise.
 5. The [replay tool](#replay-of-recorded-history) runs recorded history of the bathroom and kitchen sensors with your settings, so you can try other values on past days; the [diagnostics](#diagnostics) show the values the detectors currently hold.
 
+## Summer operation
+
+A heat recovery unit warms the outdoor air with the extract air. On a cool summer night that is unwanted: with the **bypass** open, the air goes past the heat exchanger and cools the house. Set it up in **Summer** ([options](#summer)); without a bypass entity nothing is controlled.
+
+**The bypass is open only while all of this is true:**
+
+- it is **summer** (mean outdoor temperature of the last 24 hours at least 15 °C, or your season entity says so),
+- the lock entity, if there is one, is off,
+- the mean indoor temperature is at least 24 °C (then it cools down to 23 °C),
+- the outdoor air is at least 10 °C and at least 2 K cooler than indoors,
+- the outdoor air is **drier**: its dew point is at least 1 K below the indoor dew point. Relative humidity alone is misleading: 90 % at 14 °C is drier than 50 % at 26 °C.
+
+Otherwise it is closed. Once open it stays open until the outdoor air is as warm or as humid as indoors; after closing it stays closed for at least 10 minutes. The attribute `reason` of the **Bypass** sensor says why it is open or closed.
+
+**Bypass boost.** While the bypass cools, the flow is raised to 300 m³/h, in the night window (and all day in the quiet profile) to at most 200 m³/h. It has its own night cap because cooling happens mostly at night; the quiet limit and the away limit do not apply to it. It is not used while the rooms are too dry.
+
+**Good to know**
+
+- After the first setup the season is unknown until outdoor values of 18 hours are collected; the bypass stays closed until then. With a season entity it works at once.
+- The unit's own bypass automatic is not used: a `select` that stands on "Auto" is set to the open or closed option. A change made elsewhere is corrected within a minute; to operate the bypass by hand, switch **Control** off or use the lock.
+- In a pause and with **Control** off the bypass is not written.
+- If the bypass does not react, the problem `bypass_mismatch` appears; the ventilation itself keeps running normally.
+- The bypass can only cool as far as the outdoor air allows. It is not an air conditioner.
+
 ## When the setpoint is updated
 
 The integration is event driven; it does not poll anything.
@@ -550,7 +617,7 @@ The integration is event driven; it does not poll anything.
 
 Control starts once Home Assistant has started. During the startup grace (1 min) the entities show values but nothing is written and no input problems are raised, because many sensors become available a few seconds after start; only a safety shutdown is applied at once. The setpoint keeps the flow the unit runs at until the first write after the grace.
 
-Input values count only when they are **valid**: not `unavailable`, `unknown` or empty; numeric; reported within the stale timeout (30 min, also when the value did not change); and plausible (CO₂ 100–10000 ppm, humidity 0–100 %, any number for kitchen sensors). Invalid values are left out of every calculation, listed in the setpoint attribute `invalid_inputs`, and reported as a problem after the problem delay.
+Input values count only when they are **valid**: not `unavailable`, `unknown` or empty; numeric; reported within the stale timeout (30 min, also when the value did not change); and plausible (CO₂ 100–10000 ppm, humidity 0–100 %, temperature −50–60 °C, any number for kitchen sensors). Invalid values are left out of every calculation, listed in the setpoint attribute `invalid_inputs`, and reported as a problem after the problem delay.
 
 ## Entities
 
@@ -574,6 +641,8 @@ All entities belong to one device per entry (named after the entry, model "Deman
 | Safety warning | `binary_sensor.ventilation_safety_warning` | | Only with a warning source. On while any warning is active, overridden or not. Attribute `warnings`: list of `{source, headline, severity, overridden, since}`. |
 | Shower detected | `binary_sensor.ventilation_shower_detected` | | Only with bathroom humidity sensors (0.3). On while a shower boost is active, also behind a pause or a manual boost. |
 | Cooking detected | `binary_sensor.ventilation_cooking_detected` | | Only with kitchen sensors or a cooking trigger (0.3). On while a cooking boost is active. |
+| Season | `sensor.ventilation_season` | | Only with an outdoor temperature sensor or a season entity (0.4). Summer or Winter; unknown until values of 18 hours exist. Attributes `outdoor_mean`, `outdoor_mean_hours`. |
+| Bypass | `binary_sensor.ventilation_bypass` | | Only with a bypass entity (0.4). On while the bypass entity shows open; unknown for any other state. Attributes `target`, `reason`, `indoor_temperature`, `outdoor_temperature`, `indoor_dew_point`, `outdoor_dew_point`. |
 | Safety override | `switch.ventilation_safety_override` | | Only with a warning source. On: the active warnings are overridden and the unit keeps running. Off: an active warning switches the unit off again. Without an active warning turning it on has no effect. |
 
 ### Setpoint attributes
@@ -585,7 +654,7 @@ All entities belong to one device per entry (named after the entry, model "Deman
 | `target` | flow the active mode asks for, before shaping |
 | `written`, `last_write` | last flow written to the unit and when |
 | `actuator_value` | current native value of the actuator (not recorded) |
-| `contributions` | `minimum`, `co2`, `humidity_high`, `fallback`, `boost`, `shower`, `cooking` (flow or empty; `shower` and `cooking` are the capped levels while the automatic boost is active) |
+| `contributions` | `minimum`, `co2`, `humidity_high`, `fallback`, `boost`, `shower`, `cooking`, `bypass_boost` (flow or empty; `shower` and `cooking` are the capped levels while the automatic boost is active, `bypass_boost` the level while the open bypass cools) |
 | `co2_max`, `co2_max_entity` | highest valid CO₂ value and its sensor |
 | `humidity_max`, `humidity_max_entity`, `humidity_mean` | highest and mean valid room humidity |
 | `limits` | active limits: `away`, `quiet`, `dry` (also when they did not change the value) |
@@ -599,10 +668,11 @@ The **Problem** sensor's attribute `problems` lists `{key, entity_id, since}` fo
 
 | Key | Meaning |
 |---|---|
-| `actuator_unavailable` | the actuator or off actuator is unavailable; nothing is written |
+| `actuator_unavailable` | the actuator or off actuator is unavailable; nothing is written. For the bypass entity only the bypass is not written |
 | `not_ready` | a readiness condition is not met; nothing is written |
 | `write_failed` | a service call to the unit failed (see the log) |
 | `write_mismatch` | the actuator did not show the written value, also after a retry |
+| `bypass_mismatch` | the bypass entity does not take the wanted position after 3 attempts; the flow is still controlled |
 | `inputs_invalid` | a room sensor is invalid (one entry per sensor) |
 | `no_valid_co2` | CO₂ sensors are configured but none is valid; the fallback flow is used |
 | `warning_source_unavailable` | an entity of a warning source is unavailable (one entry per source) |
@@ -640,10 +710,11 @@ Between boost and pause the last command wins. A boost or pause that ends while 
 |---|---|---|
 | `better_home_ventilation_mode_changed` | the mode changed | `entry_id`, `device_id`, `name`, `from_mode`, `to_mode`, `reason`, `setpoint`, `trigger`, `source`, `warning` (headline of the warning, or the source name, when the new mode is `safety_off`), `ends_at` (end of a new boost or timed pause, the latest end of an automatic boost, ISO 8601) |
 | `better_home_ventilation_readiness_corrected` | a readiness condition was corrected automatically | `entry_id`, `entity_id`, `from_state`, `to_state` |
+| `better_home_ventilation_bypass_changed` | the integration changed the bypass position | `entry_id`, `device_id`, `name`, `position` (`open`, `closed`), `reason` |
 
 `trigger` is one of `startup`, `command`, `timeout`, `timeout_while_offline`, `inputs_lost`, `inputs_restored`, `control_switch`, with warning sources `warning`, `warning_ended` and `override`, and for automatic boosts `detector_start` and `detector_end` (an automatic boost that ends at its maximum duration has `timeout`, one whose sensor failed `inputs_lost`). `source` (for commands) is `button`, `service`, `voice`, `notification` or `external` (at the unit).
 
-Every mode change appears in the logbook of the device, linked to the **Mode** sensor, for example "Ventilation switched to Boost (button, until 18:30)" or "Ventilation back to Automatic (timeout)". The text is in the server language. The setpoint itself is not logged per write; its history is in the **Setpoint** sensor.
+Every mode change appears in the logbook of the device, linked to the **Mode** sensor, for example "Ventilation switched to Boost (button, until 18:30)" or "Ventilation back to Automatic (timeout)". Bypass changes appear as well ("Ventilation opened the bypass (cooling with outdoor air)"). The text is in the server language. The setpoint itself is not logged per write; its history is in the **Setpoint** sensor.
 
 ## Voice control
 
@@ -701,7 +772,7 @@ The selected phones (notify services) are removed from the file, entity attribut
 python tools/replay.py history.csv options.json --tz Europe/Berlin --decisions decisions.csv
 ```
 
-- `history.csv`: one row per recorded state with a header row and the columns `time`, `entity_id`, `state` (ISO 8601 times; times without offset are in `--tz`). The history download of Home Assistant (`entity_id,state,last_changed`) and InfluxDB exports (`_time`, `_value`) work as they are. Include the CO₂ and humidity sensors and the presence entities, and for the [automatic boosts](#automatic-boosts) the bathroom and kitchen sensors and the cooking trigger; the actuator is simulated.
+- `history.csv`: one row per recorded state with a header row and the columns `time`, `entity_id`, `state` (ISO 8601 times; times without offset are in `--tz`). The history download of Home Assistant (`entity_id,state,last_changed`) and InfluxDB exports (`_time`, `_value`) work as they are. Include the CO₂ and humidity sensors and the presence entities, and for the [automatic boosts](#automatic-boosts) the bathroom and kitchen sensors and the cooking trigger, for the [summer operation](#summer-operation) the outdoor and indoor sensors (in °C) and the season and lock entities; the actuator and the bypass are simulated.
 - `options.json`: the [diagnostics download](#diagnostics) of the entry (or just its options). Edit the options in the file to try other settings.
 - `--profile balanced|air_quality|quiet|winter` (default balanced), `--interval` (seconds between periodic evaluations, default the evaluation interval of the options), `--stale` (a sensor without a recorded state for the stale timeout counts as invalid; off by default, because recordings usually hold only changes), `--decisions` (one CSV row per evaluation).
 
@@ -830,7 +901,7 @@ Only one controller may write to the unit. If an existing automation, blueprint 
 
 - One actuator per entry; multi-zone systems with dampers are not supported.
 - A pause without an off actuator writes the lowest actuator value, which may not stop the unit completely (`off_method: minimum`, see [Pause does not stop the unit](#pause-does-not-stop-the-unit)).
-- Changing the max flow does not change the flows derived from it; adjust them in **Control** and **Boosts**.
+- Changing the max flow does not change the flows derived from it; adjust them in **Control**, **Boosts** and **Summer**.
 - The logbook text is in the server language, not in each user's language.
 - An entity without an entity registry entry (for example a YAML template sensor without `unique_id`) that disappears while Home Assistant runs is reported as missing only after the next restart.
 - The place in the text of the repair issue "… not found" (for example "step Inputs") is in the server language.
@@ -848,6 +919,7 @@ Only one controller may write to the unit. If an existing automation, blueprint 
 | The mode is Fallback | No CO₂ sensor is valid; see `invalid_inputs`. |
 | Boost or pause is rejected | The **Control** switch is off (`control_disabled`). |
 | The unit went into a pause by itself | It was stopped at the unit or by another integration ([external stop](#stopping-the-unit-at-the-unit-counts-as-a-pause)); the logbook shows "at the unit". |
+| The bypass stays closed | The attribute `reason` of the **Bypass** sensor: for example `season_unknown` (less than 18 hours of outdoor values), `indoor_cool`, `outdoor_humid` or `locked` ([summer operation](#summer-operation)). |
 | Entity ids differ from this README | They depend on the device name and the server language. |
 | No notification arrives on the phone | The phone is selected in **Notifications** and the kind is switched on; the Companion app may notify (test with **Developer tools → Actions**, `notify.mobile_app_…`); a repair issue `missing_notify_service` means the service was renamed or removed. Without a reachable phone a persistent notification is created; a failed send is in the log. |
 | Assist does not understand a voice command | The default conversation agent needs the [example sentences](#voice-control) in `<config>/custom_sentences/<language>/` and a restart. "There are several ventilation units": say the entry title or add the names to the sentence file. |
@@ -866,7 +938,7 @@ For more detail enable debug logging on the integration page (**Enable debug log
 
 ## Not in scope
 
-Device drivers (use the integration or ESPHome package for your unit), humidifier control, bypass/summer cooling logic, multi-zone systems. See [non-goals](docs/spec/README.md#non-goals).
+Device drivers (use the integration or ESPHome package for your unit), humidifier control, multi-zone systems. See [non-goals](docs/spec/README.md#non-goals).
 
 ## Documentation
 

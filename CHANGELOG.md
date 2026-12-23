@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Summer operation: free cooling through the unit's bypass on cool, dry nights (phase 0.4). Nothing changes until sensors and a bypass entity are selected in the new options step **Summer**; existing entries are migrated on the first start.
+
+### Added
+
+- Season: summer or winter from the mean outdoor temperature of the last 24 hours (threshold 15 °C, hysteresis 2 K) or from an entity of your own, shown on the sensor **Season**.
+- Bypass control: a `select` or `switch` that opens the bypass of the unit is opened in summer while indoors is at least 24 °C and the outdoor air is cooler and drier (dew point check), and closed otherwise. An optional lock entity keeps it closed. The binary sensor **Bypass** shows the position, with the wanted position, its reason, temperatures and dew points as attributes.
+- Bypass boost: while the open bypass cools, the flow is raised (default 75 % of the max flow), at night with its own cap (default 50 %, 0 = no boost at night). New reason and contribution `bypass_boost`.
+- Event `better_home_ventilation_bypass_changed`, and bypass changes in the logbook.
+- Problem `bypass_mismatch` when the bypass entity does not take the position.
+- Replay tool: the bypass is simulated; `--decisions` has the new columns `season`, `bypass` and `bypass_reason`.
+
 ## [0.3.0] - 2026-11-04
 
 Safety shutdown on hazard warnings, phone notifications, voice control, diagnostics and repairs, and automatic boosts on showering and cooking. Phases 0.2 and 0.3 are released together; there is no 0.2.0. Existing 0.1 entries are migrated on the first start.

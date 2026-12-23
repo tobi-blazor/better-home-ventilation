@@ -30,14 +30,24 @@ from custom_components.better_home_ventilation.const import (
     SUBENTRY_WARNING_SOURCE,
 )
 from custom_components.better_home_ventilation.engine.models import (
+    BypassReason,
     Mode,
     ProblemKey,
     Reason,
+    Season,
 )
 from custom_components.better_home_ventilation.issues import ENTITY_OPTIONS
 from custom_components.better_home_ventilation.notifications import Action
 
-from .common import CONTROL_MODE, NUMBER_FLOW, NUMBER_RAW, mock_entry, schema_fields
+from .common import (
+    CONTROL_MODE,
+    NUMBER_FLOW,
+    NUMBER_RAW,
+    SUMMER_OPTIONS,
+    form_input,
+    mock_entry,
+    schema_fields,
+)
 
 INTEGRATION = Path(__file__).parents[2] / "custom_components" / DOMAIN
 FILES = {
@@ -61,6 +71,10 @@ CONFIG_ERRORS = {
 OPTIONS_ERRORS = {
     "actuator_in_use",
     "actuator_not_found",
+    "bypass_entity_in_use",
+    "bypass_inputs",
+    "bypass_night_range",
+    "bypass_positions",
     "co2_range",
     "dryness_overlap",
     "duplicate_sensor",
@@ -73,11 +87,20 @@ OPTIONS_ERRORS = {
     "off_entity_not_found",
     "quiet_range",
     "reminder_too_short",
+    "season_states_required",
     "select_mapping",
     "select_options",
     "sensor_not_found",
 }
-OPTIONS_STEPS = ("actuator", "inputs", "control", "boosts", "safety", "notifications")
+OPTIONS_STEPS = (
+    "actuator",
+    "inputs",
+    "control",
+    "boosts",
+    "summer",
+    "safety",
+    "notifications",
+)
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -150,6 +173,16 @@ async def _walk_flows(hass: HomeAssistant) -> list[tuple[str, Any]]:
         result["flow_id"],
         {CONF_ACTUATOR: NUMBER_RAW, CONF_MAX_FLOW: 400, "off": {}, "range": {}},
     )
+    shown.append(("options", result))
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, **SUMMER_OPTIONS}
+    )
+    result = await options.async_init(entry.entry_id)
+    result = await options.async_configure(
+        result["flow_id"], {"next_step_id": "summer"}
+    )
+    result = await options.async_configure(result["flow_id"], form_input(result))
     shown.append(("options", result))
 
     subentries = hass.config_entries.subentries
@@ -240,6 +273,8 @@ async def test_flows_are_translated(hass: HomeAssistant, language: str) -> None:
         "inputs",
         "control",
         "boosts",
+        "summer",
+        "bypass_positions",
         "safety",
         "notifications",
         "actuator_mapping",
@@ -269,7 +304,7 @@ def test_menu_errors_and_aborts_are_translated(language: str) -> None:
     assert readiness["initiate_flow"]["user"]
     assert readiness["initiate_flow"]["reconfigure"]
     assert readiness["abort"]["already_configured"]
-    assert readiness["error"]["not_correctable"]
+    assert set(readiness["error"]) == {"not_correctable", "entity_is_bypass"}
     warning = strings["config_subentries"][SUBENTRY_WARNING_SOURCE]
     assert warning["entry_type"]
     assert warning["initiate_flow"]["user"]
@@ -405,11 +440,23 @@ def test_enum_sensor_states_are_translated_and_have_icons(language: str) -> None
     """Every reason and mode has a state name and a state icon (04-interface)."""
     sensors = _load(language)["entity"]["sensor"]
     icons = json.loads((INTEGRATION / "icons.json").read_text(encoding="utf-8"))
-    for key, enum in (("reason", Reason), ("mode", Mode)):
+    for key, enum in (("reason", Reason), ("mode", Mode), ("season", Season)):
         assert set(sensors[key]["state"]) == {str(item) for item in enum}
         assert set(icons["entity"]["sensor"][key]["state"]) == {
             str(item) for item in enum
         }
+
+
+@pytest.mark.parametrize("language", list(FILES))
+def test_bypass_texts_are_translated(language: str) -> None:
+    """Every bypass reason and both logbook sentences have a text (BHV-64)."""
+    strings = _load(language)
+    attributes = strings["entity"]["binary_sensor"]["bypass"]["state_attributes"]
+    assert set(attributes["reason"]["state"]) == {str(item) for item in BypassReason}
+    for position in ("open", "closed"):
+        assert attributes["target"]["state"][position]
+        text = strings["common"][f"logbook_bypass_{position}"]
+        assert set(PLACEHOLDER.findall(text)) == {"reason"}
 
 
 def test_translation_files_match() -> None:

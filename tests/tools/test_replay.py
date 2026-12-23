@@ -23,6 +23,7 @@ from tools.replay import (
     replay,
     shares,
     weighted_percentiles,
+    write_decisions,
     writes_per_day,
 )
 
@@ -143,6 +144,59 @@ def test_select_and_fan_actuators_and_off_actuator() -> None:
     fan = {**options(), "actuator": "fan.unit", "off_entity": "switch.unit_standby"}
     report = replay(rows, fan)
     assert report.steps[-1].decision.actuator_value == 85.0
+
+
+def test_bhv61_simulated_bypass() -> None:
+    """A cool dry evening opens the simulated bypass; recorded positions are ignored."""
+    start = datetime(2026, 7, 15, 12, tzinfo=UTC)
+    values = {
+        "input_boolean.summer": "on",
+        "sensor.outdoor_temperature": "18",
+        "sensor.outdoor_humidity": "50",
+        "sensor.living_room_temperature": "26",
+        "sensor.living_room_humidity": "50",
+        "select.unit_bypass": "Open",
+    }
+    rows = [
+        Row(time=start, entity_id=entity_id, state=state)
+        for entity_id, state in values.items()
+    ]
+    rows += [
+        Row(
+            time=start + timedelta(hours=hours),
+            entity_id="input_boolean.summer",
+            state="off",
+        )
+        for hours in (1, 2)
+    ]
+    report = replay(
+        rows,
+        {
+            **options(),
+            "humidity_sensors": ["sensor.living_room_humidity"],
+            "season_entity": "input_boolean.summer",
+            "outdoor_temperature_sensor": "sensor.outdoor_temperature",
+            "outdoor_humidity_sensor": "sensor.outdoor_humidity",
+            "indoor_temperature_sensors": ["sensor.living_room_temperature"],
+            "bypass_entity": "select.unit_bypass",
+            "bypass_open_state": "Open",
+            "bypass_closed_state": "Closed",
+        },
+    )
+    seen = [
+        (step.decision.bypass.reason, step.decision.bypass.position)
+        for step in report.steps
+        if step.decision.bypass is not None
+    ]
+    assert len(seen) == len(report.steps)
+    assert seen[0] == ("startup", False)  # starts closed, whatever was recorded
+    assert ("cooling", True) in seen
+    assert seen[-1] == ("winter", False)
+    out = io.StringIO()
+    write_decisions(report, out)
+    written = list(csv.DictReader(io.StringIO(out.getvalue())))
+    columns = ("season", "bypass", "bypass_reason")
+    assert [written[-1][key] for key in columns] == ["winter", "closed", "winter"]
 
 
 def test_input_formats(tmp_path: Path) -> None:

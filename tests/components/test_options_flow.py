@@ -89,6 +89,7 @@ from .common import (
     SELECT_STAGES,
     STAGE_OPTIONS,
     STANDBY_SWITCH,
+    form_input,
     mock_entry,
     schema_fields,
     sections,
@@ -123,29 +124,12 @@ async def _open(
     return result
 
 
-def _form_input(result: ConfigFlowResult, **changes: Any) -> dict[str, Any]:
-    """Return the suggested values of a form as nested input, with changes."""
-    # The frontend sends every section, empty or not.
-    user_input: dict[str, Any] = {name: {} for name in sections(result["data_schema"])}
-    for key, (section_name, marker, _) in schema_fields(result["data_schema"]).items():
-        value = changes.get(key, (marker.description or {}).get("suggested_value"))
-        if value is None:
-            continue
-        target = (
-            user_input
-            if section_name is None
-            else user_input.setdefault(section_name, {})
-        )
-        target[key] = value
-    return user_input
-
-
 async def _submit(
     hass: HomeAssistant, result: ConfigFlowResult, **changes: Any
 ) -> ConfigFlowResult:
     """Submit a form with its suggested values and ``changes``."""
     return await hass.config_entries.options.async_configure(
-        result["flow_id"], _form_input(result, **changes)
+        result["flow_id"], form_input(result, **changes)
     )
 
 
@@ -173,6 +157,7 @@ async def test_menu(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         "inputs",
         "control",
         "boosts",
+        "summer",
         "safety",
         "notifications",
     ]
@@ -203,6 +188,8 @@ async def test_actuator_form_shows_current_values_and_hint(
         "shower_level": "250",
         "cooking_level": "250",
         "auto_boost_quiet_cap": "200",
+        "bypass_boost_flow": "300",
+        "bypass_boost_night_flow": "200",
     }
 
 
@@ -247,7 +234,7 @@ async def test_actuator_cleared_optional_field_is_removed(
     result = await _open(hass, entry, "actuator")
     assert suggested(result["data_schema"], CONF_OFF_ENTITY) == STANDBY_SWITCH
 
-    user_input = _form_input(result)
+    user_input = form_input(result)
     del user_input["off"][CONF_OFF_ENTITY]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input
@@ -678,7 +665,7 @@ async def test_boosts_clearing_the_trigger_removes_it(
     entry.add_to_hass(hass)
     result = await _open(hass, entry, "boosts")
     assert suggested(result["data_schema"], CONF_COOKING_TRIGGER) == HOB_POWER
-    user_input = _form_input(result)
+    user_input = form_input(result)
     del user_input["cooking"][CONF_COOKING_TRIGGER]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input

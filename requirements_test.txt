@@ -4,5 +4,8 @@
 #   0.13.372 = HA 2026.10.1 (latest)
 #   0.13.321 = HA 2026.4.0  (minimum, installed by the CI minimum job)
 pytest-homeassistant-custom-component==0.13.372
+# Not pinned by the package above, but patched by it: keep the version from
+# homeassistant/package_constraints.txt of the HA version above.
+habluetooth==7.1.2
 mypy==2.4.0
 ruff==0.17.1

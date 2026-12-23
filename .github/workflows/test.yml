@@ -37,6 +37,13 @@ jobs:
       - name: Install pytest-homeassistant-custom-component ${{ matrix.phcc }}
         run: pip install "pytest-homeassistant-custom-component==${{ matrix.phcc }}"
 
+      # The test package patches habluetooth but does not pin it; a newer
+      # release breaks every test. Use the version Home Assistant pins.
+      - name: Install habluetooth in the version of Home Assistant
+        run: |
+          constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).with_name('package_constraints.txt'))")
+          pip install habluetooth -c "$constraints"
+
       - name: Home Assistant version
         run: python -c "from homeassistant.const import __version__; print(__version__)"
 

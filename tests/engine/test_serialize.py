@@ -408,6 +408,21 @@ def test_corrupt_restore_resets() -> None:
     assert state_from_dict({"safety_restore": {"flow": "x"}}, T0).reset
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"season": "spring"},
+        {"outdoor_hours": ["x"]},
+        {"outdoor_hours": {"2026-07-15T12:00:00+00:00": None}},
+        {"outdoor_hours": {"noon": 20.0}},
+        {"bypass_open": "yes"},
+    ],
+)
+def test_corrupt_summer_data_resets(data: object) -> None:
+    """Unreadable season or bypass data -> defaults and the reset flag."""
+    assert state_from_dict(data, T0).reset
+
+
 def test_runtime_fields_are_not_persisted() -> None:
     """Runtime bookkeeping starts fresh after a load."""
     state = _persisted()
@@ -428,5 +443,9 @@ def test_runtime_fields_are_not_persisted() -> None:
         "last_write",
         "last_written_flow",
         "last_mode",
+        "season",
+        "outdoor_hours",
+        "bypass_open",
+        "bypass_closed_since",
     }
     assert datetime.fromisoformat(data["last_write"]).tzinfo == UTC

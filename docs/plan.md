@@ -236,12 +236,12 @@ Spec: [03-modes.md](spec/03-modes.md#automatic-boosts).
 
 ## M12 Summer and bypass, release 0.4.0
 
-Spec: [README.md](spec/README.md#summer-and-bypass) (BHV-60–64), decided 2026-10-21.
+Spec: [07-summer.md](spec/07-summer.md) (BHV-60–64), requirements decided 2026-10-21, details 2026-12-22.
 
-- [ ] Grilling session for the details (Q12) and spec update: season threshold/hysteresis, sensors for the dew point check, bypass actuator mapping, bypass boost flow and night cap, interaction with profiles and the quiet limit
-- [ ] Engine: season resolution (entity or rolling outdoor mean with hysteresis), bypass decision with dew point check and lock, bypass boost contribution with night cap, reasons, tests
-- [ ] Options (new step or sections, migration with `MINOR_VERSION` bump), translations en/de
-- [ ] Glue: bypass actuator adapter (select/switch), entities for season and bypass, logbook
+- [x] Details (Q12) and spec update, decided on request of the owner without a grilling session (2026-12-22): season threshold/hysteresis, sensors for the dew point check, bypass actuator mapping, bypass boost flow and night cap, interaction with profiles and the quiet limit
+- [x] Engine: season resolution (entity or rolling outdoor mean with hysteresis), bypass decision with dew point check and lock, bypass boost contribution with night cap, reasons, tests
+- [x] Options (step `summer` and `bypass_positions`, migration 1.3 → 1.4), translations en/de
+- [x] Glue: bypass actuator adapter (select/switch), entities for season and bypass, logbook
 - [ ] Real installation in summer: free cooling at night, no humid air in, `CHANGELOG.md`, tag `v0.4.0`
 
 ## M13 Release 1.0

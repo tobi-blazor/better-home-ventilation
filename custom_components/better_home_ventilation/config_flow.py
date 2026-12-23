@@ -8,7 +8,7 @@ Spec: docs/spec/01-configuration.md. Everything is stored in ``entry.options``;
 
 Subentries: readiness conditions (0.1) and warning sources (0.2). Options
 steps `safety` and `notifications` (0.2); sections `shower`, `cooking` and
-`common` of the step `boosts` (0.3).
+`common` of the step `boosts` (0.3); step `summer` (0.4).
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     PERCENTAGE,
+    UnitOfTemperature,
     UnitOfVolumeFlowRate,
 )
 from homeassistant.core import HomeAssistant, callback, split_entity_id, valid_entity_id
@@ -67,6 +68,18 @@ from .const import (
     CONF_BOOST_DEFAULT_DURATION,
     CONF_BOOST_DEFAULT_LEVEL,
     CONF_BOOST_MAX_DURATION,
+    CONF_BYPASS_BOOST_ENABLED,
+    CONF_BYPASS_BOOST_FLOW,
+    CONF_BYPASS_BOOST_NIGHT_FLOW,
+    CONF_BYPASS_CLOSED_STATE,
+    CONF_BYPASS_DEW_POINT_MARGIN,
+    CONF_BYPASS_ENTITY,
+    CONF_BYPASS_HYSTERESIS,
+    CONF_BYPASS_INDOOR_TARGET,
+    CONF_BYPASS_LOCK_ENTITY,
+    CONF_BYPASS_OPEN_STATE,
+    CONF_BYPASS_OUTDOOR_MIN,
+    CONF_BYPASS_TEMPERATURE_DIFFERENCE,
     CONF_CO2_END,
     CONF_CO2_SENSORS,
     CONF_CO2_START,
@@ -97,6 +110,7 @@ from .const import (
     CONF_HUMIDITY_HIGH_END,
     CONF_HUMIDITY_HIGH_START,
     CONF_HUMIDITY_SENSORS,
+    CONF_INDOOR_TEMPERATURE_SENSORS,
     CONF_MAX_FLOW,
     CONF_MAX_STEP_DOWN,
     CONF_MAX_STEP_UP,
@@ -114,6 +128,8 @@ from .const import (
     CONF_OFF_ENTITY,
     CONF_OFF_NOTICE_AFTER,
     CONF_OFF_STATE,
+    CONF_OUTDOOR_HUMIDITY_SENSOR,
+    CONF_OUTDOOR_TEMPERATURE_SENSOR,
     CONF_PAUSE_REMINDER_AFTER,
     CONF_PRESENCE_ENTITIES,
     CONF_PROBLEM_DELAY,
@@ -121,6 +137,10 @@ from .const import (
     CONF_QUIET_MAX_FLOW,
     CONF_RESTART_CONFIRM_TIMEOUT,
     CONF_SAFETY_WHEN_DISABLED,
+    CONF_SEASON_ENTITY,
+    CONF_SEASON_HYSTERESIS,
+    CONF_SEASON_SUMMER_STATES,
+    CONF_SEASON_THRESHOLD,
     CONF_SELECT_MAPPING,
     CONF_SHOWER_END_OFFSET,
     CONF_SHOWER_LEVEL,
@@ -201,6 +221,19 @@ ON_OFF_DOMAINS: Final = frozenset({"switch", "input_boolean", "binary_sensor"})
 #: Domains of the cooking trigger entity (hob power, hood, ...).
 COOKING_TRIGGER_DOMAINS: Final = ["binary_sensor", "sensor", "switch", "fan", "light"]
 
+#: Domains of the season entity (own helper, heat pump cooling mode, ...).
+SEASON_DOMAINS: Final = [
+    "binary_sensor",
+    "input_boolean",
+    "switch",
+    "sensor",
+    "select",
+    "input_select",
+    "climate",
+]
+BYPASS_DOMAINS: Final = ["select", "input_select", "switch", "input_boolean"]
+BYPASS_LOCK_DOMAINS: Final = ["binary_sensor", "input_boolean", "switch"]
+
 #: Input groups in which a sensor may appear only once (`duplicate_sensor`), in
 #: the order of the forms; the later group reports the error.
 SENSOR_GROUPS: Final = (
@@ -209,6 +242,18 @@ SENSOR_GROUPS: Final = (
     CONF_BATHROOM_HUMIDITY_SENSORS,
     CONF_COOKING_SENSORS,
     CONF_COOKING_TRIGGER,
+    CONF_OUTDOOR_TEMPERATURE_SENSOR,
+    CONF_INDOOR_TEMPERATURE_SENSORS,
+    CONF_OUTDOOR_HUMIDITY_SENSOR,
+)
+#: Entity fields of the step `summer`.
+SUMMER_ENTITY_KEYS: Final = (
+    CONF_OUTDOOR_TEMPERATURE_SENSOR,
+    CONF_SEASON_ENTITY,
+    CONF_BYPASS_ENTITY,
+    CONF_INDOOR_TEMPERATURE_SENSORS,
+    CONF_OUTDOOR_HUMIDITY_SENSOR,
+    CONF_BYPASS_LOCK_ENTITY,
 )
 #: Flows of the step `boosts` that must lie within min flow ... max flow.
 BOOST_LEVEL_KEYS: Final = (
@@ -230,6 +275,7 @@ STEP_ACTUATOR: Final = "actuator"
 STEP_INPUTS: Final = "inputs"
 STEP_CONTROL: Final = "control"
 STEP_BOOSTS: Final = "boosts"
+STEP_SUMMER: Final = "summer"
 STEP_SAFETY: Final = "safety"
 STEP_NOTIFICATIONS: Final = "notifications"
 OPTIONS_MENU: Final = [
@@ -237,6 +283,7 @@ OPTIONS_MENU: Final = [
     STEP_INPUTS,
     STEP_CONTROL,
     STEP_BOOSTS,
+    STEP_SUMMER,
     STEP_SAFETY,
     STEP_NOTIFICATIONS,
 ]
@@ -256,6 +303,9 @@ SECTION_MANUAL: Final = "manual"
 SECTION_SHOWER: Final = "shower"
 SECTION_COOKING: Final = "cooking"
 SECTION_COMMON: Final = "common"
+SECTION_SEASON: Final = "season"
+SECTION_BYPASS: Final = "bypass"
+SECTION_BYPASS_BOOST: Final = "bypass_boost"
 SECTIONS: Final = frozenset(
     {
         SECTION_OFF,
@@ -273,6 +323,9 @@ SECTIONS: Final = frozenset(
         SECTION_SHOWER,
         SECTION_COOKING,
         SECTION_COMMON,
+        SECTION_SEASON,
+        SECTION_BYPASS,
+        SECTION_BYPASS_BOOST,
     }
 )
 
@@ -339,6 +392,16 @@ def _percent_selector(
     return _number_selector(minimum, maximum, step, PERCENTAGE)
 
 
+def _celsius_selector(minimum: float, maximum: float) -> selector.NumberSelector:
+    """Return a selector for a temperature in °C (step 0.5)."""
+    return _number_selector(minimum, maximum, 0.5, UnitOfTemperature.CELSIUS)
+
+
+def _kelvin_selector(minimum: float, maximum: float) -> selector.NumberSelector:
+    """Return a selector for a temperature difference in K (step 0.5)."""
+    return _number_selector(minimum, maximum, 0.5, UnitOfTemperature.KELVIN)
+
+
 def _entity_selector(
     domain: str | list[str],
     *,
@@ -368,6 +431,9 @@ CO2_SENSORS_SELECTOR: Final = _entity_selector(
 )
 HUMIDITY_SENSORS_SELECTOR: Final = _entity_selector(
     "sensor", device_class="humidity", multiple=True
+)
+TEMPERATURE_SENSOR_SELECTOR: Final = _entity_selector(
+    "sensor", device_class="temperature"
 )
 
 #: Fields of the section `off` (BHV-02), in the config step `user` and the
@@ -720,6 +786,47 @@ def _validate_boosts(hass: HomeAssistant, values: Mapping[str, Any]) -> dict[str
     }
 
 
+def _validate_summer(
+    hass: HomeAssistant, controlled: Collection[str], values: Mapping[str, Any]
+) -> dict[str, str]:
+    """Validate the `summer` step (options merged with the input; BHV-60 to 63).
+
+    ``controlled`` are the entities other rules of the entry write (actuator,
+    off actuator, readiness conditions); the bypass must be none of them.
+    """
+    errors = {
+        **_missing_sensors(hass, values, SUMMER_ENTITY_KEYS),
+        **_duplicate_sensors(values, SUMMER_ENTITY_KEYS),
+    }
+    season = values.get(CONF_SEASON_ENTITY)
+    if (
+        season
+        and split_entity_id(season)[0] not in ON_OFF_DOMAINS
+        and not values.get(CONF_SEASON_SUMMER_STATES)
+    ):
+        errors.setdefault(CONF_SEASON_SUMMER_STATES, "season_states_required")
+    bypass = values.get(CONF_BYPASS_ENTITY)
+    if bypass in controlled:
+        errors[CONF_BYPASS_ENTITY] = "bypass_entity_in_use"
+    elif bypass and not all(
+        values.get(key)
+        for key in (
+            CONF_OUTDOOR_TEMPERATURE_SENSOR,
+            CONF_OUTDOOR_HUMIDITY_SENSOR,
+            CONF_INDOOR_TEMPERATURE_SENSORS,
+            CONF_HUMIDITY_SENSORS,
+        )
+    ):
+        errors.setdefault(CONF_BYPASS_ENTITY, "bypass_inputs")
+    low, high = values[CONF_MIN_FLOW], values[CONF_MAX_FLOW]
+    if not low <= values[CONF_BYPASS_BOOST_FLOW] <= high:
+        errors[CONF_BYPASS_BOOST_FLOW] = "level_range"
+    night = values[CONF_BYPASS_BOOST_NIGHT_FLOW]
+    if night != 0 and not low <= night <= high:
+        errors[CONF_BYPASS_BOOST_NIGHT_FLOW] = "bypass_night_range"
+    return errors
+
+
 def _validate_notifications(values: Mapping[str, Any]) -> dict[str, str]:
     """Validate the `notifications` step: reminders need at least one minute."""
     return {
@@ -831,7 +938,7 @@ class BetterHomeVentilationConfigFlow(ConfigFlow, domain=DOMAIN):
     """Create a Better Home Ventilation entry: `user` → `actuator` → `inputs`."""
 
     VERSION = 1
-    #: 2 since phase 0.2 (options `safety` and `notifications`, migrated in
+    #: 2 since phase 0.2, 3 since 0.3, 4 since 0.4 (new options, migrated in
     #: `async_migrate_entry`).
     MINOR_VERSION = OPTIONS_MINOR_VERSION
 
@@ -932,6 +1039,8 @@ class BetterHomeVentilationConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_NOTIFY_SERVICES: [],
                     CONF_BATHROOM_HUMIDITY_SENSORS: [],
                     CONF_COOKING_SENSORS: [],
+                    CONF_SEASON_SUMMER_STATES: [],
+                    CONF_INDOOR_TEMPERATURE_SENSORS: [],
                 }
                 return self.async_create_entry(
                     title=self._title, data={}, options=options
@@ -1109,6 +1218,77 @@ def _boosts_options_schema(max_flow: float) -> vol.Schema:
     )
 
 
+def _season_states(hass: HomeAssistant, entity_id: str | None) -> list[str]:
+    """Return the states a season entity offers (select options, HVAC modes)."""
+    state = hass.states.get(entity_id) if entity_id else None
+    if state is None:
+        return []
+    states = state.attributes.get("options") or state.attributes.get("hvac_modes")
+    return [str(item) for item in states or ()]
+
+
+def _summer_options_schema(max_flow: float, season_states: list[str]) -> vol.Schema:
+    """Return the schema of the options step `summer` (0.4).
+
+    Sections `season`, `bypass` and `bypass_boost`; without a bypass entity
+    the last two have no effect. ``season_states`` are offered for
+    `season_summer_states`, own values are accepted.
+    """
+    return vol.Schema(
+        {
+            vol.Required(SECTION_SEASON): _section(
+                {
+                    vol.Optional(
+                        CONF_OUTDOOR_TEMPERATURE_SENSOR
+                    ): TEMPERATURE_SENSOR_SELECTOR,
+                    vol.Required(CONF_SEASON_THRESHOLD): _celsius_selector(5, 25),
+                    vol.Required(CONF_SEASON_HYSTERESIS): _kelvin_selector(0, 5),
+                    vol.Optional(CONF_SEASON_ENTITY): _entity_selector(SEASON_DOMAINS),
+                    vol.Optional(
+                        CONF_SEASON_SUMMER_STATES, default=list
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=season_states, multiple=True, custom_value=True
+                        )
+                    ),
+                }
+            ),
+            vol.Required(SECTION_BYPASS): _section(
+                {
+                    vol.Optional(CONF_BYPASS_ENTITY): _entity_selector(BYPASS_DOMAINS),
+                    vol.Optional(
+                        CONF_INDOOR_TEMPERATURE_SENSORS, default=list
+                    ): _entity_selector(
+                        "sensor", device_class="temperature", multiple=True
+                    ),
+                    vol.Optional(CONF_OUTDOOR_HUMIDITY_SENSOR): _entity_selector(
+                        "sensor", device_class="humidity"
+                    ),
+                    vol.Optional(CONF_BYPASS_LOCK_ENTITY): _entity_selector(
+                        BYPASS_LOCK_DOMAINS
+                    ),
+                    vol.Required(CONF_BYPASS_INDOOR_TARGET): _celsius_selector(18, 30),
+                    vol.Required(CONF_BYPASS_HYSTERESIS): _kelvin_selector(0, 5),
+                    vol.Required(CONF_BYPASS_TEMPERATURE_DIFFERENCE): _kelvin_selector(
+                        0, 10
+                    ),
+                    vol.Required(CONF_BYPASS_DEW_POINT_MARGIN): _kelvin_selector(0, 10),
+                    vol.Required(CONF_BYPASS_OUTDOOR_MIN): _celsius_selector(0, 20),
+                }
+            ),
+            vol.Required(SECTION_BYPASS_BOOST): _section(
+                {
+                    vol.Required(CONF_BYPASS_BOOST_ENABLED): BOOLEAN_SELECTOR,
+                    vol.Required(CONF_BYPASS_BOOST_FLOW): _flow_selector(max_flow),
+                    vol.Required(CONF_BYPASS_BOOST_NIGHT_FLOW): _flow_selector(
+                        max_flow
+                    ),
+                }
+            ),
+        }
+    )
+
+
 SAFETY_OPTIONS_SCHEMA: Final = vol.Schema(
     {
         vol.Required(CONF_RESTART_CONFIRM_TIMEOUT): DURATION_SELECTOR,
@@ -1153,6 +1333,8 @@ MAX_FLOW_HINT_KEYS: Final = (
     CONF_SHOWER_LEVEL,
     CONF_COOKING_LEVEL,
     CONF_AUTO_BOOST_QUIET_CAP,
+    CONF_BYPASS_BOOST_FLOW,
+    CONF_BYPASS_BOOST_NIGHT_FLOW,
 )
 
 
@@ -1182,10 +1364,15 @@ class BetterHomeVentilationOptionsFlow(OptionsFlow):
             actuator = merged[CONF_ACTUATOR]
             errors = _form_errors(_validate_off(self.hass, merged), schema)
             info = _check_actuator(self.hass, actuator)
+            bypass = merged.get(CONF_BYPASS_ENTITY)
+            if bypass and bypass == merged.get(CONF_OFF_ENTITY):
+                errors[SECTION_OFF] = "bypass_entity_in_use"
             if isinstance(info, str):
                 errors[CONF_ACTUATOR] = info
             elif self._actuator_in_use(actuator):
                 errors[CONF_ACTUATOR] = "actuator_in_use"
+            elif actuator == bypass:
+                errors[CONF_ACTUATOR] = "bypass_entity_in_use"
             elif not errors:
                 self._pending = _without_mapping(merged)
                 self._actuator = info
@@ -1259,6 +1446,82 @@ class BetterHomeVentilationOptionsFlow(OptionsFlow):
         schema = _boosts_options_schema(self.config_entry.options[CONF_MAX_FLOW])
         return await self._async_options_form(
             STEP_BOOSTS, schema, user_input, partial(_validate_boosts, self.hass)
+        )
+
+    async def async_step_summer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the season, the bypass and the bypass boost (BHV-60 to 63).
+
+        With a bypass entity the step `bypass_positions` follows.
+        """
+        options = self.config_entry.options
+        schema = _summer_options_schema(
+            options[CONF_MAX_FLOW],
+            _season_states(self.hass, options.get(CONF_SEASON_ENTITY)),
+        )
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            merged = _merge_options(options, schema, user_input)
+            controlled = {
+                options[CONF_ACTUATOR],
+                options.get(CONF_OFF_ENTITY) or options[CONF_ACTUATOR],
+                *(
+                    subentry.data[CONF_ENTITY_ID]
+                    for subentry in self.config_entry.subentries.values()
+                    if subentry.subentry_type == SUBENTRY_READINESS_CONDITION
+                ),
+            }
+            field_errors = _validate_summer(self.hass, controlled, merged)
+            if not field_errors:
+                if merged.get(CONF_BYPASS_ENTITY):
+                    self._pending = merged
+                    return await self.async_step_bypass_positions()
+                for key in (CONF_BYPASS_OPEN_STATE, CONF_BYPASS_CLOSED_STATE):
+                    merged.pop(key, None)
+                return self.async_create_entry(data=merged)
+            errors = _form_errors(field_errors, schema)
+            suggested: dict[str, Any] = user_input
+        else:
+            suggested = _suggested_values(schema, options)
+        return self.async_show_form(
+            step_id=STEP_SUMMER,
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            errors=errors,
+        )
+
+    async def async_step_bypass_positions(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask which state of the bypass entity means open and closed."""
+        entity_id: str = self._pending[CONF_BYPASS_ENTITY]
+        state_selector = _expected_state_selector(self.hass, entity_id)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_BYPASS_OPEN_STATE): state_selector,
+                vol.Required(CONF_BYPASS_CLOSED_STATE): state_selector,
+            }
+        )
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if (
+                user_input[CONF_BYPASS_OPEN_STATE]
+                != user_input[CONF_BYPASS_CLOSED_STATE]
+            ):
+                return self.async_create_entry(data=self._pending | user_input)
+            errors["base"] = "bypass_positions"
+            suggested: Mapping[str, Any] = user_input
+        elif entity_id == self.config_entry.options.get(CONF_BYPASS_ENTITY):
+            suggested = self.config_entry.options
+        elif split_entity_id(entity_id)[0] in ON_OFF_DOMAINS:
+            suggested = {CONF_BYPASS_OPEN_STATE: "on", CONF_BYPASS_CLOSED_STATE: "off"}
+        else:
+            suggested = {}
+        return self.async_show_form(
+            step_id="bypass_positions",
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            errors=errors,
+            description_placeholders={"entity": _friendly_name(self.hass, entity_id)},
         )
 
     async def async_step_safety(
@@ -1443,6 +1706,8 @@ class ReadinessConditionFlow(ConfigSubentryFlow):
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> SubentryFlowResult:
         """Show or handle the entity form of `user` and `reconfigure`."""
+        errors: dict[str, str] = {}
+        suggested = self._current
         if user_input is not None:
             entity_id: str = user_input[CONF_ENTITY_ID]
             own_id = (
@@ -1453,13 +1718,18 @@ class ReadinessConditionFlow(ConfigSubentryFlow):
             for subentry in self._get_entry().subentries.values():
                 if subentry.unique_id == entity_id and subentry.subentry_id != own_id:
                     return self.async_abort(reason="already_configured")
-            self._entity_id = entity_id
-            return await self.async_step_state()
+            if entity_id != self._get_entry().options.get(CONF_BYPASS_ENTITY):
+                self._entity_id = entity_id
+                return await self.async_step_state()
+            # The bypass position is written by the integration (07-summer.md).
+            errors[CONF_ENTITY_ID] = "entity_is_bypass"
+            suggested = user_input
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
-                READINESS_ENTITY_SCHEMA, self._current
+                READINESS_ENTITY_SCHEMA, suggested
             ),
+            errors=errors,
         )
 
     async def async_step_state(

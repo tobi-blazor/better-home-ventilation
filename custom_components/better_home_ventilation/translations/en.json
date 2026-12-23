@@ -72,9 +72,13 @@
     "error": {
       "actuator_in_use": "This actuator is already controlled by another Better Home Ventilation entry.",
       "actuator_not_found": "The actuator entity does not exist.",
+      "bypass_entity_in_use": "The bypass entity must not be the actuator, the off actuator or the entity of a readiness condition.",
+      "bypass_inputs": "The bypass needs outdoor temperature, outdoor humidity, an indoor temperature and a room humidity sensor (step Inputs).",
+      "bypass_night_range": "The cap at night must be 0 or between the minimum flow and the max flow.",
+      "bypass_positions": "Open and closed must be different states.",
       "co2_range": "The CO₂ end must be higher than the CO₂ start.",
       "dryness_overlap": "The dryness threshold plus its hysteresis must be below the humidity-high start.",
-      "duplicate_sensor": "A sensor is used in more than one input group (CO₂, room humidity, bathroom humidity, cooking).",
+      "duplicate_sensor": "A sensor is used in more than one input group (CO₂, room humidity, bathroom humidity, cooking, outdoor and indoor temperature, outdoor humidity).",
       "fallback_range": "The fallback flow must be between the minimum flow and the max flow.",
       "humidity_range": "The humidity-high end must be higher than the humidity-high start.",
       "level_range": "Levels and the quiet cap must be between the minimum flow and the max flow.",
@@ -84,9 +88,10 @@
       "off_entity_not_found": "The off actuator entity does not exist.",
       "quiet_range": "The quiet max flow must be between the minimum flow and the max flow.",
       "reminder_too_short": "A reminder needs at least 1 minute.",
+      "season_states_required": "Select the states of the season entity that mean summer.",
       "select_mapping": "Enter a flow for at least two options, each with a different flow.",
       "select_options": "The select entity needs at least two options.",
-      "sensor_not_found": "At least one of the selected sensors does not exist."
+      "sensor_not_found": "At least one of the selected entities does not exist."
     },
     "step": {
       "init": {
@@ -97,6 +102,7 @@
           "inputs": "Inputs",
           "control": "Control",
           "boosts": "Boosts",
+          "summer": "Summer",
           "safety": "Safety",
           "notifications": "Notifications"
         },
@@ -104,14 +110,15 @@
           "actuator": "Actuator entity, max flow, off actuator and the native range.",
           "inputs": "Room CO₂ and humidity sensors and presence entities.",
           "control": "CO₂ and humidity ramps, flows, quiet and away limits and how calmly the unit runs.",
-          "boosts": "Default duration and level of a manual boost.",
+          "boosts": "Manual boost and the shower and cooking detection.",
+          "summer": "Season, bypass for free cooling on cool nights and the bypass boost.",
           "safety": "Restart confirmation after a warning and safety while control is switched off.",
           "notifications": "Phones, which notifications they get and when reminders are sent."
         }
       },
       "actuator": {
         "title": "Actuator",
-        "description": "Flow values were calculated from the max flow when the entry was created and do not follow a change of it (max flow {max_flow} m³/h, minimum {min_flow} m³/h, fallback {fallback_flow} m³/h, quiet limit {quiet_max_flow} m³/h, boost {boost_default_level} m³/h, shower {shower_level} m³/h, cooking {cooking_level} m³/h, quiet cap of automatic boosts {auto_boost_quiet_cap} m³/h). Adjust them in the control and boost settings if needed.",
+        "description": "Flow values were calculated from the max flow when the entry was created and do not follow a change of it (max flow {max_flow} m³/h, minimum {min_flow} m³/h, fallback {fallback_flow} m³/h, quiet limit {quiet_max_flow} m³/h, boost {boost_default_level} m³/h, shower {shower_level} m³/h, cooking {cooking_level} m³/h, quiet cap of automatic boosts {auto_boost_quiet_cap} m³/h, bypass boost {bypass_boost_flow} m³/h, at night {bypass_boost_night_flow} m³/h). Adjust them in the control, boost and summer settings if needed.",
         "data": {
           "actuator": "Actuator",
           "max_flow": "Max flow"
@@ -379,6 +386,82 @@
           }
         }
       },
+      "summer": {
+        "title": "Summer",
+        "description": "Free cooling: the bypass leads cool outdoor air past the heat exchanger. The integration opens it only in summer, while indoors is too warm and the outdoor air is cooler and drier. Without a bypass entity only the season is shown.",
+        "sections": {
+          "season": {
+            "name": "Season",
+            "description": "The bypass opens only in summer. The season comes from the outdoor temperature, or from an entity of your own if one is selected.",
+            "data": {
+              "outdoor_temperature_sensor": "Outdoor temperature",
+              "season_threshold": "Summer from",
+              "season_hysteresis": "Hysteresis",
+              "season_entity": "Season entity",
+              "season_summer_states": "Summer states"
+            },
+            "data_description": {
+              "outdoor_temperature_sensor": "Sensor in the shade, not in the supply duct after the exchanger. Its mean of the last 24 hours decides the season; it is also needed for the bypass.",
+              "season_threshold": "Summer starts when the mean outdoor temperature of the last 24 hours reaches this value. Needs values of at least 18 hours.",
+              "season_hysteresis": "Winter starts when the mean falls below the threshold by more than this.",
+              "season_entity": "Optional and with priority over the temperature: for example a helper of your own or the cooling mode of a heat pump.",
+              "season_summer_states": "States of the season entity that mean summer. Empty means on; other entities than on/off need at least one state."
+            }
+          },
+          "bypass": {
+            "name": "Bypass",
+            "description": "The bypass and what decides about it. All sensors are needed, and also a room humidity sensor (step Inputs) for the dew point.",
+            "data": {
+              "bypass_entity": "Bypass entity",
+              "indoor_temperature_sensors": "Indoor temperatures",
+              "outdoor_humidity_sensor": "Outdoor humidity",
+              "bypass_lock_entity": "Lock",
+              "bypass_indoor_target": "Cool from",
+              "bypass_hysteresis": "Hysteresis",
+              "bypass_temperature_difference": "Temperature difference",
+              "bypass_dew_point_margin": "Dew point margin",
+              "bypass_outdoor_min": "Lowest outdoor temperature"
+            },
+            "data_description": {
+              "bypass_entity": "A select with one option per position, or a switch. It is asked next which state means open and closed. The unit's own automatic is not used.",
+              "indoor_temperature_sensors": "Room temperature sensors; their mean counts.",
+              "outdoor_humidity_sensor": "Needed for the dew point: humid outdoor air stays outside even if it is cooler.",
+              "bypass_lock_entity": "Optional: while this entity is on (or unavailable) the bypass stays closed, for example the dew point lock of a floor cooling.",
+              "bypass_indoor_target": "The bypass opens when the indoor temperature reaches this value.",
+              "bypass_hysteresis": "It cools down to this much below the value above, then closes.",
+              "bypass_temperature_difference": "The outdoor air must be at least this much cooler to open. It closes when the outdoor air is warmer than indoors.",
+              "bypass_dew_point_margin": "The outdoor dew point must be at least this much lower to open. It closes when it is higher than indoors.",
+              "bypass_outdoor_min": "Below this the bypass stays closed, against cold draughts and condensation on the ducts."
+            }
+          },
+          "bypass_boost": {
+            "name": "Bypass boost",
+            "description": "Raises the flow while the open bypass cools. It ignores the quiet and away limits and has its own cap at night.",
+            "data": {
+              "bypass_boost_enabled": "Bypass boost",
+              "bypass_boost_flow": "Flow",
+              "bypass_boost_night_flow": "Cap at night"
+            },
+            "data_description": {
+              "bypass_boost_enabled": "Off: the bypass opens, but the flow stays at the normal demand.",
+              "bypass_boost_flow": "Flow while the bypass cools. The automatic demand still wins if it is higher.",
+              "bypass_boost_night_flow": "Highest flow of the bypass boost in the night window, and all day in the quiet profile. 0 means no bypass boost at night."
+            }
+          }
+        }
+      },
+      "bypass_positions": {
+        "title": "Bypass positions",
+        "description": "Which state of {entity} means that the bypass is open, and which that it is closed? Do not choose an automatic mode of the unit.",
+        "data": {
+          "bypass_open_state": "Open",
+          "bypass_closed_state": "Closed"
+        },
+        "data_description": {
+          "bypass_open_state": "State that opens the bypass (outdoor air goes past the heat exchanger).",
+          "bypass_closed_state": "State that closes the bypass (heat recovery)."
+        }
+      },
       "safety": {
         "title": "Safety",
         "description": "Warning sources are added as entries of their own: on the [integration page]({integration_url}), choose **Add warning source**. These settings apply to all of them.",
@@ -424,7 +507,8 @@
         "already_configured": "This entity already has a readiness condition."
       },
       "error": {
-        "not_correctable": "The state of this entity cannot be set, so it cannot be corrected automatically."
+        "not_correctable": "The state of this entity cannot be set, so it cannot be corrected automatically.",
+        "entity_is_bypass": "The integration controls this entity as the bypass; it cannot be a readiness condition."
       },
       "step": {
         "user": {
@@ -627,6 +711,47 @@
       },
       "cooking_detected": {
         "name": "Cooking detected"
+      },
+      "bypass": {
+        "name": "Bypass",
+        "state_attributes": {
+          "target": {
+            "name": "Wanted position",
+            "state": {
+              "open": "Open",
+              "closed": "Closed"
+            }
+          },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "cooling": "cooling with outdoor air",
+              "season_unknown": "season not known yet",
+              "winter": "winter",
+              "locked": "locked",
+              "inputs_invalid": "a sensor has no valid value",
+              "indoor_cool": "indoors cool enough",
+              "outdoor_cold": "outdoor air too cold",
+              "outdoor_warm": "outdoor air not cooler",
+              "outdoor_humid": "outdoor air not drier",
+              "waiting": "closed only a moment ago",
+              "unit_off": "unit is off",
+              "startup": "just started"
+            }
+          },
+          "indoor_temperature": {
+            "name": "Indoor temperature"
+          },
+          "outdoor_temperature": {
+            "name": "Outdoor temperature"
+          },
+          "indoor_dew_point": {
+            "name": "Indoor dew point"
+          },
+          "outdoor_dew_point": {
+            "name": "Outdoor dew point"
+          }
+        }
       }
     },
     "button": {
@@ -692,6 +817,7 @@
           "boost": "Boost",
           "shower": "Shower",
           "cooking": "Cooking",
+          "bypass_boost": "Bypass cooling",
           "off": "Off",
           "safety_off": "Safety shutdown"
         }
@@ -711,6 +837,21 @@
       },
       "ends_at": {
         "name": "Ends at"
+      },
+      "season": {
+        "name": "Season",
+        "state": {
+          "summer": "Summer",
+          "winter": "Winter"
+        },
+        "state_attributes": {
+          "outdoor_mean": {
+            "name": "Outdoor mean (24 h)"
+          },
+          "outdoor_mean_hours": {
+            "name": "Hours in the mean"
+          }
+        }
       }
     },
     "switch": {
@@ -797,6 +938,8 @@
     "logbook_trigger_inputs_lost": "inputs lost",
     "logbook_trigger_inputs_restored": "inputs restored",
     "logbook_trigger_control_switch": "control switch",
+    "logbook_bypass_open": "opened the bypass ({reason})",
+    "logbook_bypass_closed": "closed the bypass ({reason})",
     "provider_nina": "NINA (details from the NINA service)",
     "provider_dwd_weather_warnings": "DWD Weather Warnings (indexed attributes)",
     "provider_environment_canada": "Environment Canada (alert titles)",
@@ -823,6 +966,7 @@
     "notify_problem_not_ready": "The readiness condition on {entities} is not met; nothing is written to the unit.",
     "notify_problem_write_failed": "Writing to the unit failed.",
     "notify_problem_write_mismatch": "The unit did not take the written value.",
+    "notify_problem_bypass_mismatch": "{entities} does not take the bypass position; the ventilation itself keeps running normally.",
     "notify_problem_inputs_invalid": "These inputs are invalid and ignored: {entities}.",
     "notify_problem_no_valid_co2": "No CO₂ sensor has a valid value; the unit runs at the fallback flow.",
     "notify_problem_warning_source_unavailable": "The warning source {entities} is unavailable and cannot shut down the unit.",
@@ -843,6 +987,12 @@
     "issue_where_bathroom_humidity_sensors": "bathroom humidity sensors (step Boosts)",
     "issue_where_cooking_sensors": "kitchen air quality sensors (step Boosts)",
     "issue_where_cooking_trigger": "cooking trigger entity (step Boosts)",
+    "issue_where_outdoor_temperature_sensor": "outdoor temperature (step Summer)",
+    "issue_where_season_entity": "season entity (step Summer)",
+    "issue_where_bypass_entity": "bypass (step Summer)",
+    "issue_where_indoor_temperature_sensors": "indoor temperatures (step Summer)",
+    "issue_where_outdoor_humidity_sensor": "outdoor humidity (step Summer)",
+    "issue_where_bypass_lock_entity": "bypass lock (step Summer)",
     "issue_where_readiness_condition": "readiness condition {title}",
     "issue_where_warning_source": "warning source {title}",
     "intent_boost": "{name} boosted to {level} m³/h until {time}.",
