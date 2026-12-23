@@ -85,6 +85,7 @@ from .summer import (
     write_bypass,
 )
 from .validity import read_inputs
+from .windows import update_windows
 
 __all__ = ["CommandRejected", "apply_command", "evaluate"]
 
@@ -209,7 +210,7 @@ def evaluate(
         state = replace(state, safety_blocked_notified=out.off_blocked is not None)
 
     # 5. Notifications: safety shutdown and restart (BHV-41, BHV-43), reminders
-    #    for long off states (BHV-24).
+    #    for long off states (BHV-24), window hints (BHV-73).
     state, notices = safety_notifications(
         state,
         safety,
@@ -225,7 +226,10 @@ def evaluate(
         in_grace=in_grace,
         stopped=unit_stopped(options, snapshot),
     )
-    effects.extend((*notices, *reminders))
+    state, window, window_effects = update_windows(
+        state, readings, snapshot.states, options, now, in_grace=in_grace
+    )
+    effects.extend((*notices, *reminders, *window_effects))
 
     # 6. Mode change event (BHV-52).
     blocking = by_priority(state.safety.blocking.values())
@@ -339,6 +343,7 @@ def evaluate(
         outdoor_mean=mean,
         outdoor_mean_hours=mean_hours,
         bypass=bypass,
+        window=window,
     )
     return decision, state, effects
 

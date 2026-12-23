@@ -6,8 +6,9 @@ UTC.
 
 Versions: 1.1 = phase 0.1; 1.2 = phase 0.2 (safety, ``safety_restore``,
 ``off_since``, ``last_reminder``); 1.3 = phase 0.3 (``auto_boosts``,
-``detector_cooldown``); 1.4 = phase 0.4 (season, outdoor hours, bypass). The minor bumps are backwards compatible: an older
-version reads newer data and ignores the new keys.
+``detector_cooldown``); 1.4 = phase 0.4 (season, outdoor hours,
+bypass); 1.5 = phase 0.5 (``window_notice``). The minor bumps are backwards
+compatible: an older version reads newer data and ignores the new keys.
 """
 
 from __future__ import annotations
@@ -33,12 +34,15 @@ from .models import (
     Source,
     Trigger,
     WarningInfo,
+    WindowHint,
+    WindowNotice,
+    WindowReason,
 )
 
 #: Store version (``Store(version=...)``); an incompatible change bumps it.
 STORE_VERSION: Final = 1
 #: Store minor version (backwards compatible changes, see :func:`migrate_store_data`).
-STORE_MINOR_VERSION: Final = 4
+STORE_MINOR_VERSION: Final = 5
 
 
 #: Store minor version of phase 0.2 (safety keys, ``off_since``).
@@ -141,6 +145,17 @@ def _auto_boost_to_dict(boost: AutoBoost) -> dict[str, Any]:
     }
 
 
+def _window_notice_to_dict(notice: WindowNotice | None) -> dict[str, Any] | None:
+    if notice is None:
+        return None
+    return {
+        "hint": str(notice.hint),
+        "reason": str(notice.reason),
+        "at": _dt_to_str(notice.at),
+        "shown": notice.shown,
+    }
+
+
 def state_to_dict(state: ControllerState) -> dict[str, Any]:
     """Serialise the persisted fields of the controller state."""
     manual: dict[str, Any] | None = None
@@ -193,6 +208,7 @@ def state_to_dict(state: ControllerState) -> dict[str, Any]:
         },
         "bypass_open": state.bypass_open,
         "bypass_closed_since": _dt_to_str(state.bypass_closed_since),
+        "window_notice": _window_notice_to_dict(state.window_notice),
     }
 
 
@@ -203,7 +219,8 @@ def migrate_store_data(major: int, minor: int, data: Any) -> Any:
     safety keys and sets ``off_since`` of a running pause to its start, so the
     reminder of a pause that began under 0.1 counts from its real start.
     1.2 -> 1.3 adds the empty ``auto_boosts`` and ``detector_cooldown``,
-    1.3 -> 1.4 the unknown season and a closed bypass.
+    1.3 -> 1.4 the unknown season and a closed bypass, 1.4 -> 1.5 no window
+    notice.
     Data of a newer minor version (a downgrade) is returned unchanged; data
     that is not a mapping is left to :func:`state_from_dict` (reset).
     """
@@ -234,6 +251,8 @@ def migrate_store_data(major: int, minor: int, data: Any) -> Any:
     result.setdefault("outdoor_hours", {})
     result.setdefault("bypass_open", False)
     result.setdefault("bypass_closed_since", None)
+    # 1.4 -> 1.5
+    result.setdefault("window_notice", None)
     return result
 
 
@@ -369,6 +388,19 @@ def _outdoor_hours(data: Any) -> dict[datetime, float]:
     return hours
 
 
+def _window_notice_from(data: Any) -> WindowNotice | None:
+    if data is None:
+        return None
+    if not isinstance(data, Mapping):
+        raise _CorruptError("window_notice")
+    return WindowNotice(
+        hint=WindowHint(str(data.get("hint"))),
+        reason=WindowReason(str(data.get("reason"))),
+        at=_required_dt(data.get("at")),
+        shown=_bool(data.get("shown"), default=False),
+    )
+
+
 def _state_from(data: Mapping[str, Any]) -> ControllerState:
     last_mode = data.get("last_mode")
     season = data.get("season")
@@ -392,6 +424,7 @@ def _state_from(data: Mapping[str, Any]) -> ControllerState:
         outdoor_hours=_outdoor_hours(data.get("outdoor_hours")),
         bypass_open=_bool(data.get("bypass_open"), default=False),
         bypass_closed_since=_dt_from(data.get("bypass_closed_since")),
+        window_notice=_window_notice_from(data.get("window_notice")),
     )
 
 

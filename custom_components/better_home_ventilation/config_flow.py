@@ -8,7 +8,7 @@ Spec: docs/spec/01-configuration.md. Everything is stored in ``entry.options``;
 
 Subentries: readiness conditions (0.1) and warning sources (0.2). Options
 steps `safety` and `notifications` (0.2); sections `shower`, `cooking` and
-`common` of the step `boosts` (0.3); step `summer` (0.4).
+`common` of the step `boosts` (0.3); step `summer` (0.4); step `windows` (0.5).
 """
 
 from __future__ import annotations
@@ -125,6 +125,7 @@ from .const import (
     CONF_NOTIFY_REMINDERS,
     CONF_NOTIFY_SAFETY,
     CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_WINDOWS,
     CONF_OFF_ENTITY,
     CONF_OFF_NOTICE_AFTER,
     CONF_OFF_STATE,
@@ -155,6 +156,12 @@ from .const import (
     CONF_TEXT_KEYWORDS,
     CONF_THRESHOLD,
     CONF_TRIGGER,
+    CONF_WINDOW_AIRING_DURATION,
+    CONF_WINDOW_ALARM_ENTITY,
+    CONF_WINDOW_BLOCK_ENTITY,
+    CONF_WINDOW_CO2,
+    CONF_WINDOW_HINTS_ENABLED,
+    CONF_WINDOW_SENSORS,
     DEFAULT_NAME,
     DEFAULTS,
     DETAILS_ATTRIBUTES,
@@ -234,6 +241,13 @@ SEASON_DOMAINS: Final = [
 BYPASS_DOMAINS: Final = ["select", "input_select", "switch", "input_boolean"]
 BYPASS_LOCK_DOMAINS: Final = ["binary_sensor", "input_boolean", "switch"]
 
+WINDOW_BLOCK_DOMAINS: Final = BYPASS_LOCK_DOMAINS
+WINDOW_ENTITY_KEYS: Final = (
+    CONF_WINDOW_SENSORS,
+    CONF_WINDOW_ALARM_ENTITY,
+    CONF_WINDOW_BLOCK_ENTITY,
+)
+
 #: Input groups in which a sensor may appear only once (`duplicate_sensor`), in
 #: the order of the forms; the later group reports the error.
 SENSOR_GROUPS: Final = (
@@ -276,6 +290,7 @@ STEP_INPUTS: Final = "inputs"
 STEP_CONTROL: Final = "control"
 STEP_BOOSTS: Final = "boosts"
 STEP_SUMMER: Final = "summer"
+STEP_WINDOWS: Final = "windows"
 STEP_SAFETY: Final = "safety"
 STEP_NOTIFICATIONS: Final = "notifications"
 OPTIONS_MENU: Final = [
@@ -284,6 +299,7 @@ OPTIONS_MENU: Final = [
     STEP_CONTROL,
     STEP_BOOSTS,
     STEP_SUMMER,
+    STEP_WINDOWS,
     STEP_SAFETY,
     STEP_NOTIFICATIONS,
 ]
@@ -332,6 +348,7 @@ SECTIONS: Final = frozenset(
 #: Options stored as seconds and edited with a ``DurationSelector``.
 DURATION_KEYS: Final = frozenset(
     {
+        CONF_WINDOW_AIRING_DURATION,
         CONF_DRYNESS_HUMIDITY_HIGH_LIMIT,
         CONF_MIN_WRITE_INTERVAL,
         CONF_EVALUATION_INTERVAL,
@@ -827,6 +844,22 @@ def _validate_summer(
     return errors
 
 
+def _validate_windows(hass: HomeAssistant, values: Mapping[str, Any]) -> dict[str, str]:
+    """Validate the `windows` step: the entities exist, and some input is there."""
+    errors = _missing_sensors(hass, values, WINDOW_ENTITY_KEYS)
+    has_input = (
+        values.get(CONF_CO2_SENSORS)
+        or values.get(CONF_WINDOW_SENSORS)
+        or (
+            values.get(CONF_OUTDOOR_TEMPERATURE_SENSOR)
+            and values.get(CONF_INDOOR_TEMPERATURE_SENSORS)
+        )
+    )
+    if values[CONF_WINDOW_HINTS_ENABLED] and not has_input:
+        errors[CONF_WINDOW_HINTS_ENABLED] = "window_inputs"
+    return errors
+
+
 def _validate_notifications(values: Mapping[str, Any]) -> dict[str, str]:
     """Validate the `notifications` step: reminders need at least one minute."""
     return {
@@ -938,7 +971,7 @@ class BetterHomeVentilationConfigFlow(ConfigFlow, domain=DOMAIN):
     """Create a Better Home Ventilation entry: `user` → `actuator` → `inputs`."""
 
     VERSION = 1
-    #: 2 since phase 0.2, 3 since 0.3, 4 since 0.4 (new options, migrated in
+    #: 2 since phase 0.2, 3 since 0.3, 4 since 0.4, 5 since 0.5 (new options, migrated in
     #: `async_migrate_entry`).
     MINOR_VERSION = OPTIONS_MINOR_VERSION
 
@@ -1041,6 +1074,7 @@ class BetterHomeVentilationConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_COOKING_SENSORS: [],
                     CONF_SEASON_SUMMER_STATES: [],
                     CONF_INDOOR_TEMPERATURE_SENSORS: [],
+                    CONF_WINDOW_SENSORS: [],
                 }
                 return self.async_create_entry(
                     title=self._title, data={}, options=options
@@ -1289,6 +1323,20 @@ def _summer_options_schema(max_flow: float, season_states: list[str]) -> vol.Sch
     )
 
 
+WINDOWS_OPTIONS_SCHEMA: Final = vol.Schema(
+    {
+        vol.Required(CONF_WINDOW_HINTS_ENABLED): BOOLEAN_SELECTOR,
+        vol.Optional(CONF_WINDOW_SENSORS, default=list): _entity_selector(
+            "binary_sensor", multiple=True
+        ),
+        vol.Optional(CONF_WINDOW_ALARM_ENTITY): _entity_selector("alarm_control_panel"),
+        vol.Optional(CONF_WINDOW_BLOCK_ENTITY): _entity_selector(WINDOW_BLOCK_DOMAINS),
+        vol.Required(CONF_WINDOW_CO2): _number_selector(800, 3000, 50, "ppm"),
+        vol.Required(CONF_WINDOW_AIRING_DURATION): DURATION_SELECTOR,
+    }
+)
+
+
 SAFETY_OPTIONS_SCHEMA: Final = vol.Schema(
     {
         vol.Required(CONF_RESTART_CONFIRM_TIMEOUT): DURATION_SELECTOR,
@@ -1316,6 +1364,7 @@ def _notifications_options_schema(services: list[str]) -> vol.Schema:
             ),
             vol.Required(CONF_NOTIFY_SAFETY): BOOLEAN_SELECTOR,
             vol.Required(CONF_NOTIFY_REMINDERS): BOOLEAN_SELECTOR,
+            vol.Required(CONF_NOTIFY_WINDOWS): BOOLEAN_SELECTOR,
             vol.Required(CONF_NOTIFY_PROBLEMS): BOOLEAN_SELECTOR,
             vol.Required(CONF_PAUSE_REMINDER_AFTER): DURATION_SELECTOR,
             vol.Required(CONF_OFF_NOTICE_AFTER): DURATION_SELECTOR,
@@ -1522,6 +1571,17 @@ class BetterHomeVentilationOptionsFlow(OptionsFlow):
             data_schema=self.add_suggested_values_to_schema(schema, suggested),
             errors=errors,
             description_placeholders={"entity": _friendly_name(self.hass, entity_id)},
+        )
+
+    async def async_step_windows(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the window hints (BHV-70 to 74)."""
+        return await self._async_options_form(
+            STEP_WINDOWS,
+            WINDOWS_OPTIONS_SCHEMA,
+            user_input,
+            partial(_validate_windows, self.hass),
         )
 
     async def async_step_safety(

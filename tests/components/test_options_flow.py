@@ -158,6 +158,7 @@ async def test_menu(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         "control",
         "boosts",
         "summer",
+        "windows",
         "safety",
         "notifications",
     ]

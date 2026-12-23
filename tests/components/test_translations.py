@@ -35,6 +35,8 @@ from custom_components.better_home_ventilation.engine.models import (
     ProblemKey,
     Reason,
     Season,
+    WindowHint,
+    WindowReason,
 )
 from custom_components.better_home_ventilation.issues import ENTITY_OPTIONS
 from custom_components.better_home_ventilation.notifications import Action
@@ -91,6 +93,7 @@ OPTIONS_ERRORS = {
     "select_mapping",
     "select_options",
     "sensor_not_found",
+    "window_inputs",
 }
 OPTIONS_STEPS = (
     "actuator",
@@ -98,6 +101,7 @@ OPTIONS_STEPS = (
     "control",
     "boosts",
     "summer",
+    "windows",
     "safety",
     "notifications",
 )
@@ -275,6 +279,7 @@ async def test_flows_are_translated(hass: HomeAssistant, language: str) -> None:
         "boosts",
         "summer",
         "bypass_positions",
+        "windows",
         "safety",
         "notifications",
         "actuator_mapping",
@@ -440,11 +445,33 @@ def test_enum_sensor_states_are_translated_and_have_icons(language: str) -> None
     """Every reason and mode has a state name and a state icon (04-interface)."""
     sensors = _load(language)["entity"]["sensor"]
     icons = json.loads((INTEGRATION / "icons.json").read_text(encoding="utf-8"))
-    for key, enum in (("reason", Reason), ("mode", Mode), ("season", Season)):
+    for key, enum in (
+        ("reason", Reason),
+        ("mode", Mode),
+        ("season", Season),
+        ("window_hint", WindowHint),
+    ):
         assert set(sensors[key]["state"]) == {str(item) for item in enum}
         assert set(icons["entity"]["sensor"][key]["state"]) == {
             str(item) for item in enum
         }
+
+
+@pytest.mark.parametrize("language", list(FILES))
+def test_window_texts_are_translated(language: str) -> None:
+    """Every window reason has a state name and a notification text (BHV-73)."""
+    strings = _load(language)
+    attributes = strings["entity"]["sensor"]["window_hint"]["state_attributes"]
+    assert set(attributes["reason"]["state"]) == {str(item) for item in WindowReason}
+    common = strings["common"]
+    for reason in WindowReason:
+        assert not PLACEHOLDER.findall(common[f"notify_window_{reason}"])
+    assert common["notify_window_open_title"]
+    assert common["notify_window_close_title"]
+    assert set(PLACEHOLDER.findall(common["notify_window_close_message"])) == {
+        "reason",
+        "windows",
+    }
 
 
 @pytest.mark.parametrize("language", list(FILES))

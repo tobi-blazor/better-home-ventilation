@@ -447,5 +447,6 @@ def test_runtime_fields_are_not_persisted() -> None:
         "outdoor_hours",
         "bypass_open",
         "bypass_closed_since",
+        "window_notice",
     }
     assert datetime.fromisoformat(data["last_write"]).tzinfo == UTC

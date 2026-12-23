@@ -438,6 +438,7 @@ class VentilationController:
             *options.presence_entities,
             *detector_entities(options),
             *summer_inputs(options),
+            *options.window_entities,
         }
         immediate = {
             options.actuator,
@@ -670,6 +671,7 @@ class VentilationController:
             *options.presence_entities,
             *detector_entities(options),
             *summer_inputs(options),
+            *options.window_entities,
             *([options.bypass_entity] if options.bypass_entity else []),
             *(condition.entity_id for condition in options.readiness_conditions),
             *(
@@ -847,6 +849,7 @@ class VentilationController:
             *options.presence_entities,
             *detector_entities(options),
             *summer_inputs(options),
+            *options.window_entities,
             *([options.bypass_entity] if options.bypass_entity else []),
             *(condition.entity_id for condition in options.readiness_conditions),
             *(

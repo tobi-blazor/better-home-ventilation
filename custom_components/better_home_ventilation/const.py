@@ -82,6 +82,7 @@ from .engine.options import (
     CONF_NOTIFY_REMINDERS,
     CONF_NOTIFY_SAFETY,
     CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_WINDOWS,
     CONF_OFF_ENTITY,
     CONF_OFF_NOTICE_AFTER,
     CONF_OFF_STATE,
@@ -112,6 +113,12 @@ from .engine.options import (
     CONF_TEXT_KEYWORDS,
     CONF_THRESHOLD,
     CONF_TRIGGER,
+    CONF_WINDOW_AIRING_DURATION,
+    CONF_WINDOW_ALARM_ENTITY,
+    CONF_WINDOW_BLOCK_ENTITY,
+    CONF_WINDOW_CO2,
+    CONF_WINDOW_HINTS_ENABLED,
+    CONF_WINDOW_SENSORS,
     DEFAULT_NAME,
     DEFAULTS,
     DETAILS_ATTRIBUTES,
@@ -165,6 +172,8 @@ COOKING_ENTITY_KEY: Final = "cooking_detected"
 #: temperature sensor, ``bypass`` with a bypass entity.
 SEASON_ENTITY_KEY: Final = "season"
 BYPASS_ENTITY_KEY: Final = "bypass"
+#: Key of the 0.5 entity, created while the window hints are on.
+WINDOW_HINT_ENTITY_KEY: Final = "window_hint"
 
 #: Options of the ``boost_duration`` select (minutes).
 BOOST_DURATION_OPTIONS: Final = ("15", "30", "60", "120")
@@ -274,6 +283,7 @@ __all__ = [
     "CONF_NOTIFY_REMINDERS",
     "CONF_NOTIFY_SAFETY",
     "CONF_NOTIFY_SERVICES",
+    "CONF_NOTIFY_WINDOWS",
     "CONF_OFF_ENTITY",
     "CONF_OFF_NOTICE_AFTER",
     "CONF_OFF_STATE",
@@ -304,6 +314,12 @@ __all__ = [
     "CONF_TEXT_KEYWORDS",
     "CONF_THRESHOLD",
     "CONF_TRIGGER",
+    "CONF_WINDOW_AIRING_DURATION",
+    "CONF_WINDOW_ALARM_ENTITY",
+    "CONF_WINDOW_BLOCK_ENTITY",
+    "CONF_WINDOW_CO2",
+    "CONF_WINDOW_HINTS_ENABLED",
+    "CONF_WINDOW_SENSORS",
     "COOKING_ENTITY_KEY",
     "DEFAULTS",
     "DEFAULT_NAME",
@@ -337,5 +353,6 @@ __all__ = [
     "TRIGGER_NUMERIC",
     "TRIGGER_ON_OFF",
     "TRIGGER_STATE_LIST",
+    "WINDOW_HINT_ENTITY_KEY",
     "defaults_for_max_flow",
 ]

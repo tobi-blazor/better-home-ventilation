@@ -27,7 +27,7 @@ The design follows the Home Assistant developer documentation and the patterns o
 
 ## Config flow
 
-`ConfigFlow`, `VERSION = 1`, `MINOR_VERSION = 4` (1 in 0.1, 2 in 0.2, 3 in 0.3, 4 in 0.4; the migration 1.1 → 1.2 adds the defaults of the options steps `safety` and `notifications`, 1.2 → 1.3 the defaults of the sections `shower`, `cooking` and `common` of the step `boosts`, with the levels and the cap calculated from the stored `max_flow`, 1.3 → 1.4 the defaults of the step `summer`, the bypass boost flows likewise; `engine/options.py` `migrate_options`). Three short steps, the second only when needed. The entry is created with `data={}`, `options={…all fields and defaults…}`, `title=name`. The name is stored only as the title, not in `options`.
+`ConfigFlow`, `VERSION = 1`, `MINOR_VERSION = 5` (1 in 0.1, 2 in 0.2, 3 in 0.3, 4 in 0.4, 5 in 0.5; the migration 1.1 → 1.2 adds the defaults of the options steps `safety` and `notifications`, 1.2 → 1.3 the defaults of the sections `shower`, `cooking` and `common` of the step `boosts`, with the levels and the cap calculated from the stored `max_flow`, 1.3 → 1.4 the defaults of the step `summer`, the bypass boost flows likewise, 1.4 → 1.5 the defaults of the step `windows` and `notify_windows`; `engine/options.py` `migrate_options`). Three short steps, the second only when needed. The entry is created with `data={}`, `options={…all fields and defaults…}`, `title=name`. The name is stored only as the title, not in `options`.
 
 ### Step `user`
 
@@ -183,6 +183,19 @@ With a `bypass_entity` the step `bypass_positions` follows: `bypass_open_state` 
 
 The humidity sensors of the step `inputs` can be removed later although a bypass is configured; the bypass then stays closed with the reason `inputs_invalid`.
 
+### `windows`
+
+Phase 0.5. What the values mean: [08-windows.md](08-windows.md). No sections. The temperatures, the outdoor humidity and the season come from the step `summer`.
+
+| Key | Selector | Default | Requirement |
+|---|---|---|---|
+| `window_hints_enabled` | `BooleanSelector` | false | BHV-70 |
+| `window_sensors` | `EntitySelector(domain="binary_sensor", multiple)` | empty | BHV-72 |
+| `window_alarm_entity` | `EntitySelector(domain="alarm_control_panel")` | – | BHV-71, BHV-72 |
+| `window_block_entity` | `EntitySelector` (on/off entities) | – | BHV-71, BHV-72 |
+| `window_co2` | `NumberSelector(800–3000, step 50, ppm)` | 1400 ppm | BHV-71 |
+| `window_airing_duration` | `DurationSelector`, 0 = no hint | 10 min | BHV-72 |
+
 ### `safety`
 
 | Key | Selector | Default |
@@ -197,7 +210,7 @@ The warning sources themselves are subentries, see [below](#warning-sources-conf
 | Key | Selector | Default |
 |---|---|---|
 | `notify_services` | `SelectSelector(multiple=True, mode=list)`, options = all `notify.mobile_app_*` services when the step opens (label = service name) | [] |
-| `notify_safety`, `notify_reminders`, `notify_problems` | `BooleanSelector` | true |
+| `notify_safety`, `notify_reminders`, `notify_windows` (0.5), `notify_problems` | `BooleanSelector` | true |
 | `pause_reminder_after` | `DurationSelector` | 8 h |
 | `off_notice_after` | `DurationSelector` | 24 h |
 
@@ -278,7 +291,7 @@ Validation: `source_required` (none or both of entity and device, on `base`), `i
 | off actuator exists (state or registry entry) | `off_entity` (reported on section `off`) | `off_entity_not_found` |
 | off actuator is not the actuator | `off_entity` (reported on section `off`) | `off_entity_is_actuator` |
 | at least one CO₂ or humidity sensor | `base` | `no_inputs` |
-| every CO₂, humidity, bathroom humidity and cooking sensor, the cooking trigger and every entity of the step `summer` exists (state or registry entry) | the field (in the steps `boosts` and `summer` its section) | `sensor_not_found` |
+| every CO₂, humidity, bathroom humidity and cooking sensor, the cooking trigger and every entity of the steps `summer` and `windows` exists (state or registry entry) | the field (in the steps `boosts` and `summer` its section) | `sensor_not_found` |
 | `co2_start < co2_end` | `co2_end` | `co2_range` |
 | `humidity_high_start < humidity_high_end` | `humidity_high_end` | `humidity_range` |
 | `dryness_threshold + dryness_hysteresis < humidity_high_start` | `dryness_threshold` | `dryness_overlap` |
@@ -290,6 +303,7 @@ Validation: `source_required` (none or both of entity and device, on `base`), `i
 | a `bypass_entity` needs outdoor temperature, outdoor humidity, an indoor temperature and a living humidity sensor | `bypass_entity` | `bypass_inputs` |
 | the bypass entity is not the actuator, the off actuator or the entity of a readiness condition | `bypass_entity`, `actuator`, `off_entity`, and `entity_id` of the readiness condition | `bypass_entity_in_use`; readiness condition `entity_is_bypass` |
 | the open and the closed state differ | `base` of `bypass_positions` | `bypass_positions` |
+| the window hints are on and there is a CO₂ sensor, a window contact, or an outdoor and an indoor temperature | `window_hints_enabled` | `window_inputs` |
 | `night_start ≠ night_end` | `night_end` | `night_window` |
 | `auto_correct` only for writable domains | `base` (the field is not shown for other domains) | `not_correctable` |
 | a sensor appears in more than one input group (CO₂, living humidity, bathroom humidity, cooking sensors, cooking trigger, outdoor temperature, indoor temperature, outdoor humidity, in this order) | the later field; if it is not in the form, the earlier one (e.g. a living humidity sensor that is stored as bathroom sensor, in the step `inputs`) | `duplicate_sensor` |

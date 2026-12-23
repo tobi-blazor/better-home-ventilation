@@ -28,6 +28,7 @@ ControllerState
   outdoor_hours: hourly outdoor means          # rolling 24 h mean
   bypass_open: bool                           # wanted position
   bypass_closed_since: None | datetime
+  window_notice: None | hint, reason, at, shown  # 0.5, see 08-windows
   last_mode: str                              # for change detection and events only
 ```
 
@@ -281,7 +282,7 @@ One rule for all off states (`off`, `safety_off`) and, since the owner decision 
 
 ## Persistence
 
-- Storage: `homeassistant.helpers.storage.Store`, version 1, key `better_home_ventilation.<entry_id>`. Minor version 1 = 0.1, minor version 2 = 0.2 (safety, `safety_restore`, `off_since`, `last_reminder`), minor version 3 = 0.3 (`auto_boosts`, `detector_cooldown`; migration 1.2 → 1.3 adds them empty), minor version 4 = 0.4 (season and bypass, [07-summer.md](07-summer.md#persistence)); the minor bumps are backwards compatible, so older versions still read the data. Migration 1.1 → 1.2 sets `off_since` of a running pause to its start (`serialize.migrate_store_data`, called by the glue's `Store._async_migrate_func`).
+- Storage: `homeassistant.helpers.storage.Store`, version 1, key `better_home_ventilation.<entry_id>`. Minor version 1 = 0.1, minor version 2 = 0.2 (safety, `safety_restore`, `off_since`, `last_reminder`), minor version 3 = 0.3 (`auto_boosts`, `detector_cooldown`; migration 1.2 → 1.3 adds them empty), minor version 4 = 0.4 (season and bypass, [07-summer.md](07-summer.md#persistence)), minor version 5 = 0.5 (`window_notice`, [08-windows.md](08-windows.md#persistence)); the minor bumps are backwards compatible, so older versions still read the data. Migration 1.1 → 1.2 sets `off_since` of a running pause to its start (`serialize.migrate_store_data`, called by the glue's `Store._async_migrate_func`).
 - Content: the full `ControllerState` except `last_mode` derivations; datetimes as ISO strings in UTC.
 - Saved with `async_delay_save(…, 1)` after every state change.
 - Removed in `async_remove_entry`.

@@ -124,6 +124,16 @@ An optional entity that keeps the bypass closed while it is on, for example the 
 The raised flow while the bypass is open for cooling, with its own cap at night.
 _Avoid_: cooling boost, night flush
 
+### Windows
+
+**Window hint**:
+The advice to open or close windows, with its reason; the integration never moves a window.
+_Avoid_: window control, window command
+
+**Block entity**:
+An optional entity that is on while windows should stay closed, for example a rain sensor.
+_Avoid_: window lock (easily confused with the bypass lock)
+
 ### Safety
 
 **Warning source**:

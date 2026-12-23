@@ -22,6 +22,7 @@ from .const import (
     SAFETY_ENTITY_KEYS,
     SEASON_ENTITY_KEY,
     SHOWER_ENTITY_KEY,
+    WINDOW_HINT_ENTITY_KEY,
 )
 from .controller import BetterVentilationConfigEntry, VentilationController
 from .engine.models import Decision
@@ -42,7 +43,8 @@ def async_remove_stale_entities(
     features that were removed (or of older versions) are removed from the
     entity registry during setup. The safety entities exist only with at
     least one warning source, so they are removed with the last one; the
-    detection, season and bypass entities exist only while they are configured.
+    detection, season, bypass and window hint entities exist only while they
+    are configured.
     """
     controller = entry.runtime_data
     platforms = [ENTITY_KEYS]
@@ -62,6 +64,8 @@ def async_remove_stale_entities(
         expected.add(unique_id(entry.entry_id, SEASON_ENTITY_KEY))
     if controller.options.has_bypass:
         expected.add(unique_id(entry.entry_id, BYPASS_ENTITY_KEY))
+    if controller.options.window_hints_enabled:
+        expected.add(unique_id(entry.entry_id, WINDOW_HINT_ENTITY_KEY))
     registry = er.async_get(hass)
     for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
         if registry_entry.unique_id not in expected:

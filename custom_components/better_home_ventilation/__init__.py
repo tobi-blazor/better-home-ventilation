@@ -95,7 +95,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     Each minor version adds the defaults of the options of its phase
     (`migrate_options`: 1.2 `safety` and `notifications`, 1.3 the automatic
-    boosts, 1.4 `summer`); existing values are kept.
+    boosts, 1.4 `summer`, 1.5 `windows`); existing values are kept.
     A major version from the future (a downgrade) cannot be read and fails.
     Minor versions are backwards compatible: a newer minor version of the
     current major version is accepted as is.

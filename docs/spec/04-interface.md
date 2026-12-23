@@ -42,6 +42,7 @@ Entities are `available` as long as the controller runs; they do not become unav
 | `cooking_detected` | binary_sensor | 0.3 | – | `cooking_sensors` or `cooking_trigger` set | no device class, icon `mdi:stove`. On while a cooking auto boost is active, as `shower_detected` |
 | `season` | sensor | 0.4 | – | `outdoor_temperature_sensor` or `season_entity` set | `device_class` enum: `summer`, `winter`; unknown until determined. Attributes `outdoor_mean` (rolling 24 h mean, °C) and `outdoor_mean_hours` (hours with values, 18 needed) |
 | `bypass` | binary_sensor | 0.4 | – | `bypass_entity` set | `device_class` `opening`. The position the bypass entity **shows**: on = open; unknown for any other state (e.g. "Auto") or while unavailable. Attributes: `target` (`open`/`closed`), `reason` ([07-summer.md](07-summer.md#bypass-position-bhv-61)), `indoor_temperature`, `outdoor_temperature`, `indoor_dew_point`, `outdoor_dew_point` (°C) |
+| `window_hint` | sensor | 0.5 | – | `window_hints_enabled` | `device_class` enum: `none`, `open`, `close`. Attributes: `reason` ([08-windows.md](08-windows.md#hint-and-reason-bhv-70-bhv-71-bhv-72), `None` without a hint), `open_windows` (entity ids), `indoor_temperature`, `outdoor_temperature`, `indoor_dew_point`, `outdoor_dew_point` (°C) |
 
 Rules applied (quality scale `entity-category`, `entity-device-class`, `entity-translations`, `icon-translations`, `has-entity-name`):
 
@@ -164,6 +165,7 @@ Sent via the configured `notify.mobile_app_*` services (`notify.<service>` with 
 | restarted | "Ventilation restarted" / "The warning has ended; the ventilation runs again." | – | `bhv_<entry8>_safety` |
 | reminder | "Ventilation off since <time>" / "Moisture protection is inactive." | `RESUME` → `resume()` | `bhv_<entry8>_reminder` |
 | reminder_control_off | as reminder, while control is disabled: a stopped unit in `disabled` ([03-modes.md](03-modes.md#reminders-bhv-24), Q15) or `safety_off` with `safety_when_disabled` | `CONTROL_ON` → control switch on (owner decision 2026-11-03) | `bhv_<entry8>_reminder` |
+| window_open, window_close | "Open windows" / "Close windows" / reason text (`common.notify_window_<reason>`), for `window_close` with the names of the open windows (0.5, [08-windows.md](08-windows.md#notifications-bhv-73)) | – | `bhv_<entry8>_window` |
 | problem | "Ventilation problem" / problem text (`common.notify_problem_<key>`, with the friendly names of the problem's entities) | – | `bhv_<entry8>_problem_<key>` |
 
 `<entry8>` = first 8 characters of the entry id. Action ids are `BHV_<entry8>_<ACTION>`. `<time>` is `HH:MM` in local time, with the date if it is not today.
@@ -175,7 +177,7 @@ Sent via the configured `notify.mobile_app_*` services (`notify.<service>` with 
 
 Details (decided 2026-10-29 for M9):
 
-- **Options:** the `notify_*` options switch the kinds: `notify_safety` covers safety, safety_disabled, restart and restarted, `notify_reminders` reminder and reminder_control_off, `notify_problems` the problem notifications. A clear is sent only for an enabled kind. The priority data is sent with safety, safety_disabled and restart (a hazard or a question), not with restarted.
+- **Options:** the `notify_*` options switch the kinds: `notify_safety` covers safety, safety_disabled, restart and restarted, `notify_reminders` reminder and reminder_control_off, `notify_windows` window_open and window_close, `notify_problems` the problem notifications. A clear is sent only for an enabled kind. The priority data is sent with safety, safety_disabled and restart (a hazard or a question), not with restarted.
 - **safety_disabled** offers only `OK` (decided 2026-10-30 for Q14): while control is disabled the integration switches nothing, so "Keep ventilating" would change nothing now and would only lift the incident in advance for the time control is switched on again; that stays possible with the `safety_override` switch or the service.
 - **Targets:** every configured service that exists gets the notification. If services are configured but none of them exists, the persistent notification is used, so a safety shutdown is never silent.
 - **Problems:** one notification per problem key, sent when a problem of the key first persists longer than `problem_delay`, not repeated while it persists, cleared when no problem of the key is left. Problems are decisions of the engine; the glue sends them after each evaluation.
@@ -205,5 +207,5 @@ Details (decided 2026-10-29 for M10):
 Details (decided 2026-10-29 for M10):
 
 - **Layout:** `entry` (title, version, minor version, options), `subentries` (id, type, title, unique id, data), `controller` (started, `state_reset`, missing entities, number of missing notify services, `detectors`: per detector key the samples of the window, `invalid_since` and `armed` of the trigger entity, 0.3), `stored_state` (the persisted part of the controller state, as in the store), `entities` (per entity read by the controller, warning source devices expanded: `state`, `last_changed`, `last_reported`; `None` for an entity without state), `problems` and `warnings` (active warnings, overridden incident keys, `awaiting_restart`) of the last decision, `decisions` (oldest first; dataclasses as dicts, datetimes ISO 8601, durations in seconds, sets as sorted lists).
-- **Redaction:** `async_redact_data` with `notify_services`: the service names carry phone (and often person) names. Entity attributes are not included at all (person and device_tracker attributes hold coordinates). Person/device_tracker states other than `home`, `unavailable` and `unknown` become `not_home` (zone names are locations).
+- **Redaction:** `async_redact_data` with `notify_services`: the service names carry phone (and often person) names. Entity attributes are not included at all (person and device_tracker attributes hold coordinates). Person/device_tracker states other than `home`, `unavailable` and `unknown` become `not_home` (zone names are locations). The state of an alarm control panel becomes `armed` or `disarmed` (the arming mode tells who is home).
 - The download is also an input of the replay tool ([06-testing.md](06-testing.md#replay)).

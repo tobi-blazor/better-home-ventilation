@@ -91,7 +91,8 @@
       "season_states_required": "Select the states of the season entity that mean summer.",
       "select_mapping": "Enter a flow for at least two options, each with a different flow.",
       "select_options": "The select entity needs at least two options.",
-      "sensor_not_found": "At least one of the selected entities does not exist."
+      "sensor_not_found": "At least one of the selected entities does not exist.",
+      "window_inputs": "Window hints need a CO₂ sensor (step Inputs), an outdoor and an indoor temperature (step Summer) or a window contact."
     },
     "step": {
       "init": {
@@ -103,6 +104,7 @@
           "control": "Control",
           "boosts": "Boosts",
           "summer": "Summer",
+          "windows": "Windows",
           "safety": "Safety",
           "notifications": "Notifications"
         },
@@ -112,6 +114,7 @@
           "control": "CO₂ and humidity ramps, flows, quiet and away limits and how calmly the unit runs.",
           "boosts": "Manual boost and the shower and cooking detection.",
           "summer": "Season, bypass for free cooling on cool nights and the bypass boost.",
+          "windows": "Hints when opening or closing windows pays off.",
           "safety": "Restart confirmation after a warning and safety while control is switched off.",
           "notifications": "Phones, which notifications they get and when reminders are sent."
         }
@@ -462,6 +465,26 @@
           "bypass_closed_state": "State that closes the bypass (heat recovery)."
         }
       },
+      "windows": {
+        "title": "Windows",
+        "description": "Hints on the sensor and the phones when opening windows helps (stale air, free cooling, moisture) and when they should be closed (heat, muggy air, heating season, warning, alarm, rain). Windows are never moved. Temperatures and outdoor humidity come from the step Summer; missing values only switch off the hints that need them.",
+        "data": {
+          "window_hints_enabled": "Window hints",
+          "window_sensors": "Window contacts",
+          "window_alarm_entity": "Alarm system",
+          "window_block_entity": "Keep closed",
+          "window_co2": "Open from CO₂",
+          "window_airing_duration": "Airing in winter"
+        },
+        "data_description": {
+          "window_hints_enabled": "Creates the sensor Window hint. The ventilation itself is not changed.",
+          "window_sensors": "Contacts of windows and patio doors (on = open). Without them there are only hints to open.",
+          "window_alarm_entity": "Optional: no hint to open while it is armed, and a hint to close if a window is still open.",
+          "window_block_entity": "Optional: an entity that is on while windows should stay closed, for example a rain sensor or a helper for storm or pollen.",
+          "window_co2": "Hint to open when the CO₂ of a room stays at this value for 10 minutes. The unit is then usually at its maximum already.",
+          "window_airing_duration": "In winter a hint to close follows after the windows have been open this long. 0 means no such hint."
+        }
+      },
       "safety": {
         "title": "Safety",
         "description": "Warning sources are added as entries of their own: on the [integration page]({integration_url}), choose **Add warning source**. These settings apply to all of them.",
@@ -481,6 +504,7 @@
           "notify_services": "Phones",
           "notify_safety": "Safety notifications",
           "notify_reminders": "Reminders",
+          "notify_windows": "Window hints",
           "notify_problems": "Problem notifications",
           "pause_reminder_after": "Reminder for an indefinite pause after",
           "off_notice_after": "Reminder for other off states after"
@@ -489,6 +513,7 @@
           "notify_services": "The notify.mobile_app services of the Companion apps that get the notifications. A service that no longer exists is not selected here and is removed on saving.",
           "notify_safety": "Safety shutdown with Keep ventilating, the restart question with Restart now and Keep off, the restart notice, and a warning while the Control switch is off.",
           "notify_reminders": "Reminder with Resume while the unit stays off (moisture protection is inactive), repeated every 24 hours; while the Control switch is off with Turn control on.",
+          "notify_windows": "When opening windows helps or open windows should be closed (step Windows). In the night window only for a warning, the alarm or the entity Keep closed.",
           "notify_problems": "A notification when a problem persists longer than the problem delay (Control settings, Advanced); cleared when it is resolved.",
           "pause_reminder_after": "First reminder after a pause until resumed has lasted this long (at least 1 minute).",
           "off_notice_after": "First reminder after a timed pause or a safety shutdown has lasted this long, or the unit has stood still this long while the Control switch is off (at least 1 minute)."
@@ -852,6 +877,45 @@
             "name": "Hours in the mean"
           }
         }
+      },
+      "window_hint": {
+        "name": "Window hint",
+        "state": {
+          "none": "No hint",
+          "open": "Open windows",
+          "close": "Close windows"
+        },
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "co2": "stale air (CO₂)",
+              "cooling": "outdoor air cools",
+              "humidity": "outdoor air dries",
+              "warning": "warning active",
+              "alarm": "alarm armed",
+              "blocked": "should stay closed",
+              "heat": "warmer outside",
+              "humid": "more humid outside",
+              "cold": "aired long enough"
+            }
+          },
+          "open_windows": {
+            "name": "Open windows"
+          },
+          "indoor_temperature": {
+            "name": "Indoor temperature"
+          },
+          "outdoor_temperature": {
+            "name": "Outdoor temperature"
+          },
+          "indoor_dew_point": {
+            "name": "Indoor dew point"
+          },
+          "outdoor_dew_point": {
+            "name": "Outdoor dew point"
+          }
+        }
       }
     },
     "switch": {
@@ -1007,7 +1071,22 @@
     "intent_error_entry_required": "There are several ventilation units; say which one.",
     "intent_error_entry_not_found": "There is no ventilation called {name}.",
     "intent_error_no_entry": "No ventilation is set up.",
-    "intent_error_entry_not_loaded": "{name} is not loaded."
+    "intent_error_entry_not_loaded": "{name} is not loaded.",
+    "notify_window_open_title": "Open windows",
+    "notify_window_close_title": "Close windows",
+    "notify_window_close_message": "{reason} Open: {windows}.",
+    "notify_window_co2": "The CO₂ is high. Airing briefly helps faster than the ventilation.",
+    "notify_window_cooling": "It is cooler and drier outside: the house can be cooled now.",
+    "notify_window_humidity": "It is humid indoors and the outdoor air is drier.",
+    "notify_window_warning": "A warning is active.",
+    "notify_window_alarm": "The alarm system is armed.",
+    "notify_window_blocked": "Windows should stay closed now.",
+    "notify_window_heat": "It is warmer outside than indoors.",
+    "notify_window_humid": "The outdoor air is more humid than indoors.",
+    "notify_window_cold": "Aired long enough; heating energy is being lost.",
+    "issue_where_window_sensors": "window contacts (step Windows)",
+    "issue_where_window_alarm_entity": "alarm system (step Windows)",
+    "issue_where_window_block_entity": "keep closed (step Windows)"
   },
   "issues": {
     "missing_notify_service": {

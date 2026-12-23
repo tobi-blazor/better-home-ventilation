@@ -91,7 +91,8 @@
       "season_states_required": "Bitte die Zustände der Jahreszeit-Entität auswählen, die Sommer bedeuten.",
       "select_mapping": "Bitte für mindestens zwei Optionen einen Volumenstrom eingeben, jeweils mit unterschiedlichem Wert.",
       "select_options": "Die Auswahl-Entität braucht mindestens zwei Optionen.",
-      "sensor_not_found": "Mindestens eine der ausgewählten Entitäten existiert nicht."
+      "sensor_not_found": "Mindestens eine der ausgewählten Entitäten existiert nicht.",
+      "window_inputs": "Fensterhinweise brauchen einen CO₂-Sensor (Schritt Eingänge), eine Außen- und eine Innentemperatur (Schritt Sommer) oder einen Fensterkontakt."
     },
     "step": {
       "init": {
@@ -103,6 +104,7 @@
           "control": "Regelung",
           "boosts": "Boost",
           "summer": "Sommer",
+          "windows": "Fenster",
           "safety": "Sicherheit",
           "notifications": "Benachrichtigungen"
         },
@@ -112,6 +114,7 @@
           "control": "CO₂- und Feuchte-Rampen, Volumenströme, Ruhe- und Abwesenheitsbegrenzung und wie ruhig das Gerät läuft.",
           "boosts": "Manueller Boost sowie Dusch- und Kocherkennung.",
           "summer": "Jahreszeit, Bypass zur freien Kühlung in kühlen Nächten und Bypass-Boost.",
+          "windows": "Hinweise, wann sich das Öffnen oder Schließen der Fenster lohnt.",
           "safety": "Bestätigung des Wiedereinschaltens nach einer Warnung und Sicherheit bei ausgeschalteter Regelung.",
           "notifications": "Telefone, welche Benachrichtigungen sie erhalten und wann Erinnerungen kommen."
         }
@@ -462,6 +465,26 @@
           "bypass_closed_state": "Zustand, der den Bypass schließt (Wärmerückgewinnung)."
         }
       },
+      "windows": {
+        "title": "Fenster",
+        "description": "Hinweise am Sensor und auf den Telefonen, wann Fenster öffnen hilft (verbrauchte Luft, freie Kühlung, Feuchte) und wann sie geschlossen werden sollten (Hitze, Schwüle, Heizzeit, Warnung, Alarmanlage, Regen). Fenster werden nie bewegt. Temperaturen und Außenfeuchte kommen aus dem Schritt Sommer; fehlende Werte schalten nur die Hinweise ab, die sie brauchen.",
+        "data": {
+          "window_hints_enabled": "Fensterhinweise",
+          "window_sensors": "Fensterkontakte",
+          "window_alarm_entity": "Alarmanlage",
+          "window_block_entity": "Geschlossen halten",
+          "window_co2": "Öffnen ab CO₂",
+          "window_airing_duration": "Lüften im Winter"
+        },
+        "data_description": {
+          "window_hints_enabled": "Legt den Sensor Fensterhinweis an. Die Lüftung selbst ändert sich dadurch nicht.",
+          "window_sensors": "Kontakte von Fenstern und Terrassentüren (an = offen). Ohne sie gibt es nur Hinweise zum Öffnen.",
+          "window_alarm_entity": "Optional: kein Hinweis zum Öffnen, solange sie scharf ist, und ein Hinweis zum Schließen, wenn noch ein Fenster offen ist.",
+          "window_block_entity": "Optional: eine Entität, die an ist, solange Fenster geschlossen bleiben sollen, zum Beispiel ein Regensensor oder ein Helfer für Sturm oder Pollen.",
+          "window_co2": "Hinweis zum Öffnen, wenn das CO₂ eines Raums 10 Minuten lang mindestens diesen Wert hat. Die Lüftung läuft dann meist schon mit maximalem Volumenstrom.",
+          "window_airing_duration": "Im Winter folgt ein Hinweis zum Schließen, wenn die Fenster so lange offen waren. 0 bedeutet kein solcher Hinweis."
+        }
+      },
       "safety": {
         "title": "Sicherheit",
         "description": "Warnquellen werden als eigene Einträge hinzugefügt: auf der [Integrationsseite]({integration_url}) **Warnquelle hinzufügen** wählen. Diese Einstellungen gelten für alle.",
@@ -481,6 +504,7 @@
           "notify_services": "Telefone",
           "notify_safety": "Sicherheitsbenachrichtigungen",
           "notify_reminders": "Erinnerungen",
+          "notify_windows": "Fensterhinweise",
           "notify_problems": "Problembenachrichtigungen",
           "pause_reminder_after": "Erinnerung bei unbefristeter Pause nach",
           "off_notice_after": "Erinnerung bei anderen Aus-Zuständen nach"
@@ -489,6 +513,7 @@
           "notify_services": "Die notify.mobile_app-Dienste der Companion Apps, die die Benachrichtigungen erhalten. Ein Dienst, der nicht mehr existiert, ist hier nicht gewählt und wird beim Speichern entfernt.",
           "notify_safety": "Sicherheitsabschaltung mit Weiter lüften, die Frage zum Wiedereinschalten mit Jetzt einschalten und Aus lassen , der Hinweis auf das Wiedereinschalten sowie eine Warnung bei ausgeschalteter Regelung.",
           "notify_reminders": "Erinnerung mit Fortsetzen, solange das Gerät aus bleibt (der Feuchteschutz ist nicht aktiv), alle 24 Stunden wiederholt; bei ausgeschalteter Regelung mit Steuerung einschalten.",
+          "notify_windows": "Wenn Fenster öffnen hilft oder offene Fenster geschlossen werden sollten (Schritt Fenster). Im Nachtfenster nur bei einer Warnung, der Alarmanlage oder der Entität Geschlossen halten.",
           "notify_problems": "Eine Benachrichtigung, wenn ein Problem länger als die Verzögerung für Probleme (Einstellungen unter Regelung) besteht; sie wird entfernt, wenn es behoben ist.",
           "pause_reminder_after": "Erste Erinnerung, nachdem eine Pause bis zum Fortsetzen so lange gedauert hat (mindestens 1 Minute).",
           "off_notice_after": "Erste Erinnerung, nachdem eine befristete Pause oder eine Sicherheitsabschaltung so lange gedauert hat oder das Gerät bei ausgeschalteter Regelung so lange stillsteht (mindestens 1 Minute)."
@@ -852,6 +877,45 @@
             "name": "Stunden im Mittel"
           }
         }
+      },
+      "window_hint": {
+        "name": "Fensterhinweis",
+        "state": {
+          "none": "Kein Hinweis",
+          "open": "Fenster öffnen",
+          "close": "Fenster schließen"
+        },
+        "state_attributes": {
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "co2": "verbrauchte Luft (CO₂)",
+              "cooling": "Außenluft kühlt",
+              "humidity": "Außenluft trocknet",
+              "warning": "Warnung aktiv",
+              "alarm": "Alarmanlage scharf",
+              "blocked": "sollen geschlossen bleiben",
+              "heat": "außen wärmer",
+              "humid": "außen feuchter",
+              "cold": "lange genug gelüftet"
+            }
+          },
+          "open_windows": {
+            "name": "Offene Fenster"
+          },
+          "indoor_temperature": {
+            "name": "Innentemperatur"
+          },
+          "outdoor_temperature": {
+            "name": "Außentemperatur"
+          },
+          "indoor_dew_point": {
+            "name": "Taupunkt innen"
+          },
+          "outdoor_dew_point": {
+            "name": "Taupunkt außen"
+          }
+        }
       }
     },
     "switch": {
@@ -1007,7 +1071,22 @@
     "intent_error_entry_required": "Es gibt mehrere Lüftungen; sag, welche du meinst.",
     "intent_error_entry_not_found": "Es gibt keine Lüftung namens {name}.",
     "intent_error_no_entry": "Es ist keine Lüftung eingerichtet.",
-    "intent_error_entry_not_loaded": "{name} ist nicht geladen."
+    "intent_error_entry_not_loaded": "{name} ist nicht geladen.",
+    "notify_window_open_title": "Fenster öffnen",
+    "notify_window_close_title": "Fenster schließen",
+    "notify_window_close_message": "{reason} Offen: {windows}.",
+    "notify_window_co2": "Der CO₂-Wert ist hoch. Kurz zu lüften hilft schneller als die Lüftungsanlage.",
+    "notify_window_cooling": "Draußen ist es kühler und trockener: Das Haus lässt sich jetzt kühlen.",
+    "notify_window_humidity": "Innen ist es feucht, und die Außenluft ist trockener.",
+    "notify_window_warning": "Eine Warnung ist aktiv.",
+    "notify_window_alarm": "Die Alarmanlage ist scharf.",
+    "notify_window_blocked": "Die Fenster sollen jetzt geschlossen bleiben.",
+    "notify_window_heat": "Draußen ist es wärmer als innen.",
+    "notify_window_humid": "Die Außenluft ist feuchter als innen.",
+    "notify_window_cold": "Es ist lange genug gelüftet, jetzt geht Heizwärme verloren.",
+    "issue_where_window_sensors": "Fensterkontakte (Schritt Fenster)",
+    "issue_where_window_alarm_entity": "Alarmanlage (Schritt Fenster)",
+    "issue_where_window_block_entity": "Geschlossen halten (Schritt Fenster)"
   },
   "issues": {
     "missing_notify_service": {

@@ -39,6 +39,7 @@ from custom_components.better_home_ventilation.const import (
     CONF_NOTIFY_SERVICES,
     CONF_PRESENCE_ENTITIES,
     CONF_SEASON_SUMMER_STATES,
+    CONF_WINDOW_SENSORS,
     DEFAULTS,
     DOMAIN,
     defaults_for_max_flow,
@@ -97,6 +98,7 @@ def entry_options(*remove: str, **overrides: Any) -> dict[str, Any]:
         CONF_COOKING_SENSORS: [],
         CONF_SEASON_SUMMER_STATES: [],
         CONF_INDOOR_TEMPERATURE_SENSORS: [],
+        CONF_WINDOW_SENSORS: [],
         **overrides,
     }
     for key in remove:

@@ -133,7 +133,8 @@ def read_inputs(
 
     Invalid bathroom humidity and cooking sensors are invalid inputs as well
     (``invalid_inputs``, problem ``inputs_invalid``), and so are the sensors
-    of the summer operation and an unavailable season or lock entity.
+    of the summer operation and an unavailable season or lock entity, window
+    sensor, alarm or block entity of the window hints.
     """
     invalid: list[str] = []
 
@@ -171,7 +172,11 @@ def read_inputs(
 
     outdoor_temperature = single(options.outdoor_temperature_sensor, TEMPERATURE_RANGE)
     outdoor_humidity = single(options.outdoor_humidity_sensor, HUMIDITY_RANGE)
-    for entity_id in (options.season_entity, options.bypass_lock_entity):
+    for entity_id in (
+        options.season_entity,
+        options.bypass_lock_entity,
+        *options.window_entities,
+    ):
         if entity_id is None or entity_id in invalid:
             continue
         value = states.get(entity_id)

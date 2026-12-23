@@ -11,6 +11,7 @@ Summer operation: free cooling through the unit's bypass on cool, dry nights (ph
 
 ### Added
 
+- Window hints (phase 0.5, off by default; options step **Windows**): the sensor **Window hint** and a notification say when opening windows helps (CO₂, free cooling, drying) and when open windows should be closed (warning, alarm armed, rain or another block entity, heat, humid air, aired long enough in winter). Windows are never moved.
 - Season: summer or winter from the mean outdoor temperature of the last 24 hours (threshold 15 °C, hysteresis 2 K) or from an entity of your own, shown on the sensor **Season**.
 - Bypass control: a `select` or `switch` that opens the bypass of the unit is opened in summer while indoors is at least 24 °C and the outdoor air is cooler and drier (dew point check), and closed otherwise. An optional lock entity keeps it closed. The binary sensor **Bypass** shows the position, with the wanted position, its reason, temperatures and dew points as attributes.
 - Bypass boost: while the open bypass cools, the flow is raised (default 75 % of the max flow), at night with its own cap (default 50 %, 0 = no boost at night). New reason and contribution `bypass_boost`.

@@ -67,7 +67,7 @@ async def test_bhv53_options_change_reloads_entry(hass: HomeAssistant) -> None:
     assert len(entry.update_listeners) == 1
 
 
-@pytest.mark.parametrize(("version", "minor_version"), [(1, 4), (1, 5)])
+@pytest.mark.parametrize(("version", "minor_version"), [(1, 5), (1, 6)])
 async def test_migration_current_and_compatible_versions(
     hass: HomeAssistant, version: int, minor_version: int
 ) -> None:
@@ -97,6 +97,7 @@ async def test_c4b_migration_adds_02_option_defaults(
         *ADDED_IN_MINOR_VERSION[2],
         *ADDED_IN_MINOR_VERSION[3],
         *ADDED_IN_MINOR_VERSION[4],
+        *ADDED_IN_MINOR_VERSION[5],
         co2_start=900,
     )
     entry.add_to_hass(hass)
@@ -107,7 +108,7 @@ async def test_c4b_migration_adds_02_option_defaults(
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 4
+    assert entry.minor_version == 5
     assert entry.options["co2_start"] == 900
     assert entry.options[CONF_NOTIFY_SERVICES] == []
     assert entry.options["restart_confirm_timeout"] == 1800
@@ -130,7 +131,7 @@ async def test_migration_adds_03_option_defaults_from_max_flow(
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 4
+    assert entry.minor_version == 5
     assert entry.options["shower_rise"] == 12
     assert entry.options["shower_level"] == 220
     assert entry.options["cooking_level"] == 220

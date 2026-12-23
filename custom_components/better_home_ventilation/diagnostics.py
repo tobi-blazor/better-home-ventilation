@@ -34,6 +34,8 @@ from .engine.serialize import state_to_dict
 TO_REDACT: Final = frozenset({CONF_NOTIFY_SERVICES})
 #: Domains whose state is a location; reduced to ``home``/``not_home``.
 PRESENCE_DOMAINS: Final = frozenset({"person", "device_tracker"})
+#: Reduced to ``armed``/``disarmed`` (the arming mode tells who is home).
+ALARM_DOMAIN: Final = "alarm_control_panel"
 
 
 def jsonable(value: Any) -> Any:
@@ -58,8 +60,16 @@ def jsonable(value: Any) -> Any:
 
 
 def redact_presence(entity_id: str, state: str) -> str:
-    """Reduce a person/device_tracker state to ``home``/``not_home``."""
-    if entity_domain(entity_id) not in PRESENCE_DOMAINS or is_unavailable(state):
+    """Reduce a person/device_tracker state to ``home``/``not_home``.
+
+    The state of an alarm control panel is reduced to ``armed``/``disarmed``.
+    """
+    domain = entity_domain(entity_id)
+    if is_unavailable(state):
+        return state
+    if domain == ALARM_DOMAIN:
+        return "disarmed" if state == "disarmed" else "armed"
+    if domain not in PRESENCE_DOMAINS:
         return state
     return "home" if state == "home" else "not_home"
 
@@ -77,6 +87,7 @@ def _entity_ids(controller: VentilationController) -> list[str]:
                 *options.presence_entities,
                 *detector_entities(options),
                 *summer_inputs(options),
+                *options.window_entities,
                 *([options.bypass_entity] if options.bypass_entity else []),
                 *(condition.entity_id for condition in options.readiness_conditions),
                 *(

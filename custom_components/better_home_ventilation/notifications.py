@@ -1,4 +1,4 @@
-"""Phone notifications with actions (BHV-41, BHV-43, BHV-24).
+"""Phone notifications with actions (BHV-41, BHV-43, BHV-24, BHV-73).
 
 docs/spec/04-interface.md#notifications. The engine emits ``Notify`` and
 ``ClearNotification`` effects with logical tags; this module formats them with
@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 import logging
@@ -46,6 +46,7 @@ from .const import (
     CONF_NOTIFY_REMINDERS,
     CONF_NOTIFY_SAFETY,
     CONF_NOTIFY_SERVICES,
+    CONF_NOTIFY_WINDOWS,
     DEFAULTS,
     DOMAIN,
 )
@@ -110,6 +111,8 @@ KIND_ACTIONS: Final[Mapping[NotifyKind, tuple[Action, ...]]] = {
     NotifyKind.RESTARTED: (),
     NotifyKind.REMINDER: (Action.RESUME,),
     NotifyKind.REMINDER_CONTROL_OFF: (Action.CONTROL_ON,),
+    NotifyKind.WINDOW_OPEN: (),
+    NotifyKind.WINDOW_CLOSE: (),
 }
 
 #: Option that switches each notification kind on or off.
@@ -120,10 +123,13 @@ KIND_OPTION: Final[Mapping[NotifyKind, str]] = {
     NotifyKind.RESTARTED: CONF_NOTIFY_SAFETY,
     NotifyKind.REMINDER: CONF_NOTIFY_REMINDERS,
     NotifyKind.REMINDER_CONTROL_OFF: CONF_NOTIFY_REMINDERS,
+    NotifyKind.WINDOW_OPEN: CONF_NOTIFY_WINDOWS,
+    NotifyKind.WINDOW_CLOSE: CONF_NOTIFY_WINDOWS,
 }
 TAG_OPTION: Final[Mapping[NotificationTag, str]] = {
     NotificationTag.SAFETY: CONF_NOTIFY_SAFETY,
     NotificationTag.REMINDER: CONF_NOTIFY_REMINDERS,
+    NotificationTag.WINDOW: CONF_NOTIFY_WINDOWS,
 }
 #: Kinds sent with the time-sensitive / high priority data.
 URGENT_KINDS: Final = frozenset(
@@ -239,7 +245,7 @@ def format_notify(
 ) -> Message | None:
     """Format a ``Notify`` effect (04-interface.md#notifications).
 
-    Returns None for a ``safety`` or ``safety_disabled`` notification without
+    ``open_windows`` are display names here. Returns None for a ``safety`` or ``safety_disabled`` notification without
     warnings (the engine always sends at least one).
     """
     kind = effect.kind
@@ -289,6 +295,16 @@ def format_notify(
                 texts, "notify_reminder_title", time=format_time(off_since, now)
             )
             message = _text(texts, "notify_reminder_message")
+        case NotifyKind.WINDOW_OPEN | NotifyKind.WINDOW_CLOSE:
+            title = _text(texts, f"notify_{kind}_title")
+            message = _text(texts, f"notify_window_{effect.window}")
+            if effect.open_windows:
+                message = _text(
+                    texts,
+                    "notify_window_close_message",
+                    reason=message,
+                    windows=", ".join(effect.open_windows),
+                )
     return Message(title=title, message=message, actions=actions, urgent=urgent)
 
 
@@ -394,7 +410,12 @@ class Notifier:
         )
         self._enabled = {
             key: bool(options.get(key, DEFAULTS[key]))
-            for key in (CONF_NOTIFY_SAFETY, CONF_NOTIFY_REMINDERS, CONF_NOTIFY_PROBLEMS)
+            for key in (
+                CONF_NOTIFY_SAFETY,
+                CONF_NOTIFY_REMINDERS,
+                CONF_NOTIFY_PROBLEMS,
+                CONF_NOTIFY_WINDOWS,
+            )
         }
         self._run_command = run_command
         self._on_problems_changed = on_problems_changed
@@ -517,9 +538,13 @@ class Notifier:
             if not self._enabled[KIND_OPTION[effect.kind]]:
                 return
             tag = notification_tag(entry_id, effect.tag)
+            notice = replace(
+                effect,
+                open_windows=tuple(map(self._display_name, effect.open_windows)),
+            )
 
             async def build(texts: Mapping[str, str]) -> Message | None:
-                return format_notify(effect, entry_id, texts, dt_util.now())
+                return format_notify(notice, entry_id, texts, dt_util.now())
 
             self._enqueue(self._async_send(tag, build))
         elif self._enabled[TAG_OPTION[effect.tag]]:
