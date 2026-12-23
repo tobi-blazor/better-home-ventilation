@@ -32,5 +32,5 @@ jobs:
           category: integration
           # The repository is private for now: no brands entry, topics or
           # description yet.
-          # Remove before the HACS default listing (M12).
+          # Remove before the HACS default listing (M13).
           ignore: brands topics description

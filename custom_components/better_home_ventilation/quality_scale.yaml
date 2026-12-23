@@ -7,7 +7,9 @@ rules:
     status: exempt
     comment: No polling. The integration is event driven (state changes, timers); iot_class is calculated.
   brands: todo
-  common-modules: todo
+  common-modules:
+    status: done
+    comment: Base entity in entity.py, shared constants in const.py. No DataUpdateCoordinator, because nothing is polled; the controller (controller.py) pushes every decision to the entities.
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency:
@@ -46,7 +48,7 @@ rules:
   config-entry-unloading: done
   docs-configuration-parameters:
     status: done
-    comment: README "Options" (including Boosts with shower and cooking detection, Safety and Notifications), "Readiness conditions" and "Warning sources" document every field of every options step and subentry flow with UI name, default and meaning, checked against strings.json.
+    comment: README "Options" (including Boosts with shower and cooking detection, Summer, Windows, Safety and Notifications), "Readiness conditions" and "Warning sources" document every field of every options step and subentry flow with UI name, default and meaning, checked against strings.json.
   docs-installation-parameters:
     status: done
     comment: README "Setup" documents every field of the three config flow steps.
@@ -65,7 +67,7 @@ rules:
   devices: done
   diagnostics:
     status: done
-    comment: Options, subentries, stored state (including active automatic boosts and cooldowns), the runtime state of the shower and cooking detectors, used entity states, the last 100 decisions, problems and warnings; notify services redacted, person/device_tracker states reduced to home/not_home.
+    comment: Options, subentries, stored state (including active automatic boosts and cooldowns), the runtime state of the shower and cooking detectors, used entity states, the last 100 decisions, problems and warnings; notify services redacted, person/device_tracker states reduced to home/not_home, alarm systems to armed/disarmed.
   discovery:
     status: exempt
     comment: Helper integration without a device or service to discover.
@@ -80,13 +82,13 @@ rules:
     comment: README "Examples" (automations calling the actions) and examples/dashboard.yaml.
   docs-known-limitations:
     status: done
-    comment: README "What 0.1 does not do yet" and "Limitations and FAQ".
+    comment: README "Not included yet" and "Limitations and FAQ".
   docs-supported-devices:
     status: done
     comment: README "Requirements and supported units"; any unit controllable through a number, fan or select entity, no device-specific code.
   docs-supported-functions:
     status: done
-    comment: README "Entities", "Profiles", "How the setpoint is calculated", "Automatic boosts", "Notifications", "Actions", "Events and logbook", "Voice control", "Repair issues" and "Diagnostics".
+    comment: README "Entities", "Profiles", "How the setpoint is calculated", "Automatic boosts", "Summer operation", "Window hints", "Phone notifications", "Actions", "Events and logbook", "Voice control", "Repair issues" and "Diagnostics".
   docs-troubleshooting:
     status: done
     comment: README "Troubleshooting", "Repair issues" and "Diagnostics" (download for bug reports, replay of recorded history).
@@ -100,7 +102,7 @@ rules:
   entity-device-class: done
   entity-disabled-by-default:
     status: exempt
-    comment: Every entity is used in daily operation or for diagnosis; none is noisy enough to be disabled by default. Entities of features without inputs (safety, shower and cooking detection) are not created at all.
+    comment: Every entity is used in daily operation or for diagnosis; none is noisy enough to be disabled by default. Entities of features without inputs (safety, shower and cooking detection, season, bypass, window hint) are not created at all.
   entity-translations: done
   exception-translations: done
   icon-translations: done
@@ -121,4 +123,6 @@ rules:
   inject-websession:
     status: exempt
     comment: No HTTP connections.
-  strict-typing: todo
+  strict-typing:
+    status: done
+    comment: The strict mypy options apply to the whole integration (pyproject.toml) and are checked in CI; the config entry is typed (BetterVentilationConfigEntry).

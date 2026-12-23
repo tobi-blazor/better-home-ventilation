@@ -105,10 +105,12 @@ warn_unused_ignores = true
 module = ["pytest_homeassistant_custom_component.*"]
 ignore_missing_imports = true
 
-# Engine: the per-module equivalent of --strict.
+# Integration: the per-module equivalent of --strict (quality scale rule
+# `strict-typing`).
 [[tool.mypy.overrides]]
 module = [
-  "custom_components.better_home_ventilation.engine.*",
+  "custom_components.better_home_ventilation",
+  "custom_components.better_home_ventilation.*",
   "engine.*",
 ]
 check_untyped_defs = true
