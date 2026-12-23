@@ -21,7 +21,7 @@ The central design rule: **all control logic is a pure, deterministic engine wit
 ```
 
 - **Commands** (`boost`, `pause`, `resume`, `override_safety`, `keep_off`, control switch) are also pure functions: `engine.apply_command(state, command, options, now) -> ControllerState`.
-- **Effects** are plain data (`WriteFlow(value)`, `TurnOff`, `TurnOn`, `CorrectReadiness(entity_id, state)`, `Notify(kind, …)`, `ClearNotification(tag)`, `FireEvent(…)`, `ScheduleAt(time)`). The engine never calls anything.
+- **Effects** are plain data (`WriteFlow(value)`, `TurnOff`, `TurnOn`, `CorrectReadiness(entity_id, state)`, `SetBypass(state)`, `Notify(kind, …)`, `ClearNotification(tag)`, `FireEvent(…)`, `ScheduleAt(time)`). The engine never calls anything.
 - `now` is always passed in. Tests control time without patching.
 
 This makes the logic testable with plain `pytest` in milliseconds, and the same engine runs in the replay tool ([06-testing.md](06-testing.md#replay)).
@@ -46,7 +46,7 @@ custom_components/better_home_ventilation/
   sensor.py  binary_sensor.py  button.py  select.py  number.py  switch.py
   intent.py            intent handlers (0.2); also the integration's `intent` platform
   llm.py               LLM tools of the intents for the Assist API (HA 2026.10+, `llm` platform)
-  logbook.py           describe mode_changed events
+  logbook.py           describe mode_changed and bypass_changed events
   diagnostics.py
   services.yaml  strings.json  icons.json  translations/en.json  translations/de.json
   quality_scale.yaml   status per quality scale rule (done / exempt with comment / todo)
@@ -59,6 +59,7 @@ custom_components/better_home_ventilation/
     shaping.py         output shaping
     mapping.py         flow <-> native mapping (pure part)
     detector.py        rise detector
+    summer.py          season, dew point, bypass decision and writing, bypass boost (0.4)
     safety.py          triggers, filters, warning/incident keys, severity normalisation, HTML-to-text (pure; providers use it)
     serialize.py       ControllerState <-> dict for the store, migrations
 tests/

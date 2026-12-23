@@ -6,7 +6,7 @@ UTC.
 
 Versions: 1.1 = phase 0.1; 1.2 = phase 0.2 (safety, ``safety_restore``,
 ``off_since``, ``last_reminder``); 1.3 = phase 0.3 (``auto_boosts``,
-``detector_cooldown``). The minor bumps are backwards compatible: an older
+``detector_cooldown``); 1.4 = phase 0.4 (season, outdoor hours, bypass). The minor bumps are backwards compatible: an older
 version reads newer data and ignores the new keys.
 """
 
@@ -28,6 +28,7 @@ from .models import (
     RestartPending,
     SafetyRestore,
     SafetyState,
+    Season,
     Severity,
     Source,
     Trigger,
@@ -37,7 +38,7 @@ from .models import (
 #: Store version (``Store(version=...)``); an incompatible change bumps it.
 STORE_VERSION: Final = 1
 #: Store minor version (backwards compatible changes, see :func:`migrate_store_data`).
-STORE_MINOR_VERSION: Final = 3
+STORE_MINOR_VERSION: Final = 4
 
 
 #: Store minor version of phase 0.2 (safety keys, ``off_since``).
@@ -185,6 +186,13 @@ def state_to_dict(state: ControllerState) -> dict[str, Any]:
         "last_write": _dt_to_str(state.last_write),
         "last_written_flow": state.last_written_flow,
         "last_mode": str(state.last_mode) if state.last_mode is not None else None,
+        "season": str(state.season) if state.season is not None else None,
+        "outdoor_hours": {
+            start.astimezone(UTC).isoformat(): mean
+            for start, mean in sorted(state.outdoor_hours.items())
+        },
+        "bypass_open": state.bypass_open,
+        "bypass_closed_since": _dt_to_str(state.bypass_closed_since),
     }
 
 
@@ -194,7 +202,8 @@ def migrate_store_data(major: int, minor: int, data: Any) -> Any:
     Called by the glue's ``Store._async_migrate_func``. 1.1 -> 1.2 adds the
     safety keys and sets ``off_since`` of a running pause to its start, so the
     reminder of a pause that began under 0.1 counts from its real start.
-    1.2 -> 1.3 adds the empty ``auto_boosts`` and ``detector_cooldown``.
+    1.2 -> 1.3 adds the empty ``auto_boosts`` and ``detector_cooldown``,
+    1.3 -> 1.4 the unknown season and a closed bypass.
     Data of a newer minor version (a downgrade) is returned unchanged; data
     that is not a mapping is left to :func:`state_from_dict` (reset).
     """
@@ -220,6 +229,11 @@ def migrate_store_data(major: int, minor: int, data: Any) -> Any:
     # 1.2 -> 1.3
     result.setdefault("auto_boosts", {})
     result.setdefault("detector_cooldown", {})
+    # 1.3 -> 1.4
+    result.setdefault("season", None)
+    result.setdefault("outdoor_hours", {})
+    result.setdefault("bypass_open", False)
+    result.setdefault("bypass_closed_since", None)
     return result
 
 
@@ -341,8 +355,23 @@ def _cooldowns(data: Any) -> dict[str, datetime]:
     return {str(key): _required_dt(value) for key, value in data.items()}
 
 
+def _outdoor_hours(data: Any) -> dict[datetime, float]:
+    if data is None:
+        return {}
+    if not isinstance(data, Mapping):
+        raise _CorruptError("outdoor_hours")
+    hours: dict[datetime, float] = {}
+    for start, value in data.items():
+        mean = _float(value)
+        if mean is None:
+            raise _CorruptError("outdoor mean")
+        hours[_required_dt(start)] = mean
+    return hours
+
+
 def _state_from(data: Mapping[str, Any]) -> ControllerState:
     last_mode = data.get("last_mode")
+    season = data.get("season")
     return ControllerState(
         control_enabled=_bool(data.get("control_enabled"), default=True),
         profile=Profile(data.get("profile", Profile.BALANCED)),
@@ -359,6 +388,10 @@ def _state_from(data: Mapping[str, Any]) -> ControllerState:
         last_write=_dt_from(data.get("last_write")),
         last_written_flow=_float(data.get("last_written_flow")),
         last_mode=Mode(last_mode) if last_mode is not None else None,
+        season=Season(season) if season is not None else None,
+        outdoor_hours=_outdoor_hours(data.get("outdoor_hours")),
+        bypass_open=_bool(data.get("bypass_open"), default=False),
+        bypass_closed_since=_dt_from(data.get("bypass_closed_since")),
     )
 
 

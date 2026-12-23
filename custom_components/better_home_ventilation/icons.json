@@ -40,6 +40,13 @@
           "cooking": "mdi:stove",
           "common": "mdi:fan-clock"
         }
+      },
+      "summer": {
+        "sections": {
+          "season": "mdi:sun-snowflake-variant",
+          "bypass": "mdi:valve",
+          "bypass_boost": "mdi:fan-plus"
+        }
       }
     }
   },
@@ -95,6 +102,7 @@
           "boost": "mdi:fan-plus",
           "shower": "mdi:shower",
           "cooking": "mdi:stove",
+          "bypass_boost": "mdi:snowflake-thermometer",
           "off": "mdi:fan-off",
           "safety_off": "mdi:shield-alert-outline"
         }
@@ -114,6 +122,13 @@
       },
       "ends_at": {
         "default": "mdi:timer-outline"
+      },
+      "season": {
+        "default": "mdi:sun-snowflake-variant",
+        "state": {
+          "summer": "mdi:white-balance-sunny",
+          "winter": "mdi:snowflake"
+        }
       }
     },
     "switch": {
@@ -145,6 +160,13 @@
       },
       "cooking_detected": {
         "default": "mdi:stove"
+      },
+      "bypass": {
+        "default": "mdi:valve-closed",
+        "state": {
+          "on": "mdi:valve-open",
+          "off": "mdi:valve-closed"
+        }
       }
     }
   },

@@ -23,7 +23,7 @@ Each evaluation:
 
 1. Build the input snapshot ([input validity](#input-validity)).
 2. Update detectors (shower, cooking) and safety state, resolve the mode ([03-modes.md](03-modes.md)).
-3. Calculate the contributions and the demand ([demand](#automatic-demand)) and apply limits ([limits](#limits)).
+3. Calculate the contributions and the demand ([demand](#automatic-demand)) and apply limits ([limits](#limits)); then decide season and bypass and raise the demand to the bypass boost ([07-summer.md](07-summer.md)).
 4. Calculate the target of the active mode ([03-modes.md](03-modes.md#target-per-mode)).
 5. Apply output shaping to get the setpoint ([shaping](#output-shaping)) and map it to the actuator ([mapping](#actuator-mapping)).
 6. Check readiness and availability ([readiness](#readiness-and-availability)), then write if needed ([writing](#writing)).
@@ -45,6 +45,7 @@ Each evaluation:
 | bathroom humidity | `bathroom_humidity_sensors` | shower detector only |
 | cooking | `cooking_sensors`, `cooking_trigger` | cooking detector only |
 | presence | `presence_entities` | away |
+| summer | `outdoor_temperature_sensor`, `outdoor_humidity_sensor`, `indoor_temperature_sensors`, `season_entity`, `bypass_lock_entity` | season and bypass only ([07-summer.md](07-summer.md)) |
 | actuator | actuator, off actuator | current value, availability |
 | readiness | readiness entities | readiness |
 | warnings | `warning_source` subentries | safety ([03-modes.md](03-modes.md#warning-sources)) |
@@ -258,7 +259,8 @@ Every evaluation produces a `Decision`:
 
 ```text
 time, mode, profile, reason, reasons (derived from reason), setpoint (after shaping, flow), target (before shaping), written (flow or None),
-contributions {minimum, co2, humidity_high, fallback, boost, shower, cooking},
+contributions {minimum, co2, humidity_high, fallback, boost, shower, cooking, bypass_boost},
+season, outdoor_mean, outdoor_mean_hours, bypass {open, reason, position, indoor/outdoor temperature and dew point} (None without configuration, 0.4),
 inputs {co2_max, co2_max_entity, h_max, h_max_entity, h_mean, presence_home},
 limits [..], invalid_inputs [..], problems [..], ends_at, write_blocked_by (None | grace | interval | deadband | disabled | not_ready | unavailable)
 ```

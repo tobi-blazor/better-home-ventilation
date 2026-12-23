@@ -15,19 +15,25 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
+import contextlib
 from dataclasses import replace
 from datetime import datetime, timedelta
 import logging
 from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    EVENT_HOMEASSISTANT_STOP,
+    UnitOfTemperature,
+)
 from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
     EventStateChangedData,
     HassJob,
     HomeAssistant,
+    State,
     callback,
 )
 from homeassistant.exceptions import (
@@ -46,6 +52,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .actuator import ActuatorWriter, actuator_snapshot, off_actuator_snapshot
 from .const import (
@@ -78,6 +85,7 @@ from .engine.models import (
     Options,
     ReadinessCondition,
     ScheduleAt,
+    SetBypass,
     Snapshot,
     TurnOff,
     TurnOn,
@@ -181,6 +189,37 @@ def detector_entities(options: Options) -> tuple[str, ...]:
         *options.cooking_sensors,
         *([options.cooking_trigger] if options.cooking_trigger else []),
     )
+
+
+def summer_inputs(options: Options) -> tuple[str, ...]:
+    """Return the entities the summer operation reads, without the bypass (0.4)."""
+    return tuple(
+        entity_id
+        for entity_id in (
+            options.outdoor_temperature_sensor,
+            options.outdoor_humidity_sensor,
+            options.season_entity,
+            options.bypass_lock_entity,
+            *options.indoor_temperature_sensors,
+        )
+        if entity_id is not None
+    )
+
+
+def input_value(state: State) -> InputValue:
+    """Return the engine view of a state; °F temperatures are converted to °C."""
+    value = state.state
+    if state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) == UnitOfTemperature.FAHRENHEIT:
+        # Unavailable or not numeric: passed on as it is, an invalid input.
+        with contextlib.suppress(ValueError):
+            value = str(
+                TemperatureConverter.convert(
+                    float(value),
+                    UnitOfTemperature.FAHRENHEIT,
+                    UnitOfTemperature.CELSIUS,
+                )
+            )
+    return InputValue(state=value, last_reported=state.last_reported)
 
 
 def has_warning_sources(entry: ConfigEntry) -> bool:
@@ -398,11 +437,13 @@ class VentilationController:
             *options.humidity_sensors,
             *options.presence_entities,
             *detector_entities(options),
+            *summer_inputs(options),
         }
         immediate = {
             options.actuator,
             *([options.off_entity] if options.off_entity else []),
             *(condition.entity_id for condition in options.readiness_conditions),
+            *([options.bypass_entity] if options.bypass_entity else []),
         }
         debounced -= immediate
         if debounced:
@@ -628,6 +669,8 @@ class VentilationController:
             *options.humidity_sensors,
             *options.presence_entities,
             *detector_entities(options),
+            *summer_inputs(options),
+            *([options.bypass_entity] if options.bypass_entity else []),
             *(condition.entity_id for condition in options.readiness_conditions),
             *(
                 entity_id
@@ -636,9 +679,7 @@ class VentilationController:
             ),
         ):
             if (state := self.hass.states.get(entity_id)) is not None:
-                states[entity_id] = InputValue(
-                    state=state.state, last_reported=state.last_reported
-                )
+                states[entity_id] = input_value(state)
         actuator_state = self.hass.states.get(options.actuator)
         actuator = actuator_snapshot(
             options,
@@ -711,6 +752,8 @@ class VentilationController:
                     await self._writer.async_turn_on(entity_id)
                 case WriteFlow():
                     await self._writer.async_write(effect)
+                case SetBypass():
+                    await self._writer.async_set_bypass(effect)
                 case FireEvent(event_type=event_type, data=data):
                     self._fire(
                         event_type,
@@ -752,6 +795,7 @@ class VentilationController:
         nothing in between above ``debug``.
         """
         options = self.options
+        bypass = snapshot.states.get(options.bypass_entity or "")
         unavailable = {
             entity_id
             for entity_id, state in (
@@ -759,6 +803,10 @@ class VentilationController:
                 (
                     options.off_entity,
                     snapshot.off_actuator.state if snapshot.off_actuator else None,
+                ),
+                (
+                    options.bypass_entity,
+                    bypass.state if bypass else None,
                 ),
             )
             if entity_id is not None and is_unavailable(state)
@@ -769,7 +817,7 @@ class VentilationController:
             if not condition_met(condition, snapshot.states.get(condition.entity_id))
         }
         for entity_id in sorted(unavailable - self._logged_unavailable):
-            _LOGGER.info("%s is unavailable; writes are suspended", entity_id)
+            _LOGGER.info("%s is unavailable; writes to it are suspended", entity_id)
         for entity_id in sorted(self._logged_unavailable - unavailable):
             _LOGGER.info("%s is available again", entity_id)
         for entity_id in sorted(not_met - self._logged_not_met):
@@ -798,6 +846,8 @@ class VentilationController:
             *options.humidity_sensors,
             *options.presence_entities,
             *detector_entities(options),
+            *summer_inputs(options),
+            *([options.bypass_entity] if options.bypass_entity else []),
             *(condition.entity_id for condition in options.readiness_conditions),
             *(
                 str(subentry.data[CONF_SOURCE_ENTITY])

@@ -71,6 +71,7 @@ class Reason(StrEnum):
     BOOST = "boost"
     SHOWER = "shower"
     COOKING = "cooking"
+    BYPASS_BOOST = "bypass_boost"
     OFF = "off"
     SAFETY_OFF = "safety_off"
 
@@ -88,6 +89,31 @@ class Profile(StrEnum):
     AIR_QUALITY = "air_quality"
     QUIET = "quiet"
     WINTER = "winter"
+
+
+class Season(StrEnum):
+    """Season of the summer operation (BHV-60, 07-summer.md#season-bhv-60)."""
+
+    SUMMER = "summer"
+    WINTER = "winter"
+
+
+class BypassReason(StrEnum):
+    """Why the bypass is open, closed or held (07-summer.md, BHV-61)."""
+
+    COOLING = "cooling"
+    SEASON_UNKNOWN = "season_unknown"
+    WINTER = "winter"
+    LOCKED = "locked"
+    INPUTS_INVALID = "inputs_invalid"
+    INDOOR_COOL = "indoor_cool"
+    OUTDOOR_COLD = "outdoor_cold"
+    OUTDOOR_WARM = "outdoor_warm"
+    OUTDOOR_HUMID = "outdoor_humid"
+    WAITING = "waiting"
+    #: Held: nothing is decided in the off modes and the startup grace.
+    UNIT_OFF = "unit_off"
+    STARTUP = "startup"
 
 
 class Source(StrEnum):
@@ -150,6 +176,7 @@ class ProblemKey(StrEnum):
     NOT_READY = "not_ready"
     WRITE_FAILED = "write_failed"
     WRITE_MISMATCH = "write_mismatch"
+    BYPASS_MISMATCH = "bypass_mismatch"
     INPUTS_INVALID = "inputs_invalid"
     NO_VALID_CO2 = "no_valid_co2"
     WARNING_SOURCE_UNAVAILABLE = "warning_source_unavailable"
@@ -232,6 +259,9 @@ class ActuatorDomain(StrEnum):
 #: Event fired on every change of the resolved mode (BHV-52).
 EVENT_MODE_CHANGED: Final = "better_home_ventilation_mode_changed"
 
+#: Event fired when the integration moves the bypass (BHV-64).
+EVENT_BYPASS_CHANGED: Final = "better_home_ventilation_bypass_changed"
+
 #: States that mean "no value" for every entity.
 UNAVAILABLE_STATES: Final = frozenset({"unavailable", "unknown", ""})
 
@@ -270,6 +300,10 @@ def _time(value: Any) -> time:
 
 def _optional_float(value: Any) -> float | None:
     return None if value is None or value == "" else float(value)
+
+
+def _optional_str(value: Any) -> str | None:
+    return None if value is None or value == "" else str(value)
 
 
 def _entity_list(value: Any) -> tuple[str, ...]:
@@ -419,6 +453,25 @@ class Options:
     safety_when_disabled: bool
     pause_reminder_after: timedelta
     off_notice_after: timedelta
+    outdoor_temperature_sensor: str | None
+    season_threshold: float
+    season_hysteresis: float
+    season_entity: str | None
+    season_summer_states: tuple[str, ...]
+    bypass_entity: str | None
+    bypass_open_state: str | None
+    bypass_closed_state: str | None
+    indoor_temperature_sensors: tuple[str, ...]
+    outdoor_humidity_sensor: str | None
+    bypass_lock_entity: str | None
+    bypass_indoor_target: float
+    bypass_hysteresis: float
+    bypass_temperature_difference: float
+    bypass_dew_point_margin: float
+    bypass_outdoor_min: float
+    bypass_boost_enabled: bool
+    bypass_boost_flow: float
+    bypass_boost_night_flow: float
     readiness_conditions: tuple[ReadinessCondition, ...] = ()
     warning_sources: tuple[WarningSource, ...] = ()
 
@@ -431,6 +484,18 @@ class Options:
     def off_domain(self) -> str | None:
         """Domain of the off actuator, or None if none is configured."""
         return entity_domain(self.off_entity) if self.off_entity else None
+
+    @property
+    def has_season(self) -> bool:
+        """True if the season can be determined (BHV-60)."""
+        return bool(self.season_entity or self.outdoor_temperature_sensor)
+
+    @property
+    def has_bypass(self) -> bool:
+        """True if a bypass with both positions is configured (BHV-61)."""
+        return bool(
+            self.bypass_entity and self.bypass_open_state and self.bypass_closed_state
+        )
 
     @classmethod
     def from_mapping(
@@ -520,6 +585,33 @@ class Options:
             safety_when_disabled=bool(values[opt.CONF_SAFETY_WHEN_DISABLED]),
             pause_reminder_after=_seconds(values[opt.CONF_PAUSE_REMINDER_AFTER]),
             off_notice_after=_seconds(values[opt.CONF_OFF_NOTICE_AFTER]),
+            outdoor_temperature_sensor=_optional_str(
+                values.get(opt.CONF_OUTDOOR_TEMPERATURE_SENSOR)
+            ),
+            season_threshold=float(values[opt.CONF_SEASON_THRESHOLD]),
+            season_hysteresis=float(values[opt.CONF_SEASON_HYSTERESIS]),
+            season_entity=_optional_str(values.get(opt.CONF_SEASON_ENTITY)),
+            season_summer_states=_keywords(values.get(opt.CONF_SEASON_SUMMER_STATES)),
+            bypass_entity=_optional_str(values.get(opt.CONF_BYPASS_ENTITY)),
+            bypass_open_state=_optional_str(values.get(opt.CONF_BYPASS_OPEN_STATE)),
+            bypass_closed_state=_optional_str(values.get(opt.CONF_BYPASS_CLOSED_STATE)),
+            indoor_temperature_sensors=_entity_list(
+                values.get(opt.CONF_INDOOR_TEMPERATURE_SENSORS)
+            ),
+            outdoor_humidity_sensor=_optional_str(
+                values.get(opt.CONF_OUTDOOR_HUMIDITY_SENSOR)
+            ),
+            bypass_lock_entity=_optional_str(values.get(opt.CONF_BYPASS_LOCK_ENTITY)),
+            bypass_indoor_target=float(values[opt.CONF_BYPASS_INDOOR_TARGET]),
+            bypass_hysteresis=float(values[opt.CONF_BYPASS_HYSTERESIS]),
+            bypass_temperature_difference=float(
+                values[opt.CONF_BYPASS_TEMPERATURE_DIFFERENCE]
+            ),
+            bypass_dew_point_margin=float(values[opt.CONF_BYPASS_DEW_POINT_MARGIN]),
+            bypass_outdoor_min=float(values[opt.CONF_BYPASS_OUTDOOR_MIN]),
+            bypass_boost_enabled=bool(values[opt.CONF_BYPASS_BOOST_ENABLED]),
+            bypass_boost_flow=float(values[opt.CONF_BYPASS_BOOST_FLOW]),
+            bypass_boost_night_flow=float(values[opt.CONF_BYPASS_BOOST_NIGHT_FLOW]),
             readiness_conditions=tuple(readiness_conditions),
             warning_sources=tuple(warning_sources),
         )
@@ -623,6 +715,9 @@ class Snapshot:
     ``missing_entities`` are configured entities (or warning source devices)
     the glue found neither in the state machine nor in the registry (0.2,
     BHV-55); each raises the problem ``missing_entity``.
+
+    Summer operation (0.4): the season, outdoor, indoor temperature, lock and
+    bypass entities are in ``states`` too; temperatures are in °C.
     """
 
     now: datetime
@@ -801,6 +896,12 @@ class ControllerState:
     last_write: datetime | None = None
     last_written_flow: float | None = None
     last_mode: Mode | None = None
+    season: Season | None = None
+    #: Mean outdoor temperature per completed hour (its start, UTC).
+    outdoor_hours: Mapping[datetime, float] = field(default_factory=dict)
+    #: Wanted bypass position and when it last changed to closed.
+    bypass_open: bool = False
+    bypass_closed_since: datetime | None = None
     # runtime only
     started: bool = False
     written_since_start: bool = False
@@ -825,6 +926,11 @@ class ControllerState:
     #: The notification ``safety`` on the phones says that the off could not
     #: be written yet; it is replaced once the off is written.
     safety_blocked_notified: bool = False
+    #: Running hour of the outdoor mean: start, sum and number of values.
+    outdoor_current: tuple[datetime, float, int] | None = None
+    #: State last wanted from the bypass entity and the attempts to set it.
+    bypass_target: str | None = None
+    bypass_trackers: Mapping[str, ReadinessTracker] = field(default_factory=dict)
 
 
 # --- Decision ----------------------------------------------------------------
@@ -841,6 +947,7 @@ class Contributions:
     boost: float | None = None
     shower: float | None = None
     cooking: float | None = None
+    bypass_boost: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -865,6 +972,23 @@ class Problem:
 
 
 @dataclass(frozen=True, kw_only=True)
+class BypassDecision:
+    """Wanted bypass position and what it is based on (BHV-61, BHV-64).
+
+    ``position`` is what the entity shows: True open, False closed, None for
+    any other state. Temperatures and dew points in °C.
+    """
+
+    open: bool
+    reason: BypassReason
+    position: bool | None
+    indoor_temperature: float | None = None
+    outdoor_temperature: float | None = None
+    indoor_dew_point: float | None = None
+    outdoor_dew_point: float | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class Decision:
     """Result of one evaluation (docs/spec/02-control.md#decision-record).
 
@@ -880,6 +1004,10 @@ class Decision:
 
     Auto boosts (0.3): ``auto_boosts`` are the active auto boosts, sorted by
     detector key (the ``shower_detected``/``cooking_detected`` entities).
+
+    Summer operation (0.4): ``season`` (None: unknown or not configured), the
+    rolling ``outdoor_mean`` with the number of hours behind it, and
+    ``bypass`` (None without a bypass).
     """
 
     time: datetime
@@ -905,6 +1033,10 @@ class Decision:
     overridden_incidents: frozenset[str] = frozenset()
     awaiting_restart: bool = False
     auto_boosts: tuple[AutoBoost, ...] = ()
+    season: Season | None = None
+    outdoor_mean: float | None = None
+    outdoor_mean_hours: int = 0
+    bypass: BypassDecision | None = None
 
     @property
     def reasons(self) -> tuple[Reason, ...]:
@@ -953,6 +1085,14 @@ class CorrectReadiness:
     entity_id: str
     to_state: str
     from_state: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class SetBypass:
+    """Set the bypass entity to its open or closed state (BHV-61)."""
+
+    entity_id: str
+    state: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1013,6 +1153,7 @@ type Effect = (
     | TurnOff
     | TurnOn
     | CorrectReadiness
+    | SetBypass
     | FireEvent
     | ScheduleAt
     | Notify

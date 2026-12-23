@@ -75,6 +75,15 @@ from .modes import (
 from .readiness import ReadinessResult, check_readiness
 from .safety import by_priority, warning_title
 from .shaping import clamp, quantise, shape
+from .summer import (
+    BypassBoost,
+    apply_bypass_boost,
+    bypass_boost,
+    decide_bypass,
+    outdoor_mean,
+    update_season,
+    write_bypass,
+)
 from .validity import read_inputs
 
 __all__ = ["CommandRejected", "apply_command", "evaluate"]
@@ -86,7 +95,7 @@ def evaluate(
     """Run one evaluation (docs/spec/02-control.md#evaluation-loop).
 
     Returns the decision, the new controller state and the effects, which the
-    glue executes in order: readiness corrections, off/on, write,
+    glue executes in order: readiness corrections, off/on, write, bypass,
     notifications, events, schedule.
     """
     now = snapshot.now
@@ -141,6 +150,18 @@ def evaluate(
         quiet=quiet_limit_applies(state.profile, options, now),
     )
     mode = resolve_mode(state, options, fallback=demand.fallback)
+    # Summer operation (07-summer.md): season, bypass position and the bypass
+    # boost, which raises the demand after the limits.
+    state = update_season(
+        state, readings.outdoor_temperature, snapshot.states, options, now
+    )
+    state, bypass = decide_bypass(
+        state, readings, snapshot.states, options, now, mode=mode, in_grace=in_grace
+    )
+    boost = bypass_boost(
+        bypass, options, now, mode=mode, profile=state.profile, dry=state.dry_active
+    )
+    demand = apply_bypass_boost(demand, boost)
     previous_mode = state.last_mode
     mode_changed = previous_mode is not None and mode != previous_mode
     target_raw, reason = mode_target(mode, demand, state, auto_levels)
@@ -164,10 +185,25 @@ def evaluate(
         bypass_reason=mode_changed or readiness.restored,
         ready=readiness.ready,
         in_grace=in_grace,
-        quiet=_quiet_strict(mode, reason, demand.limits, options),
+        quiet=_quiet_strict(mode, reason, demand.limits, options, boost),
     )
-    state = out.state
-    effects: list[Effect] = [*readiness.corrections, *out.effects]
+    bypass_write = write_bypass(
+        out.state,
+        bypass,
+        snapshot.states,
+        options,
+        now,
+        allowed=state.control_enabled
+        and not in_grace
+        and mode not in OFF_MODES
+        and readiness.ready,
+    )
+    state = bypass_write.state
+    effects: list[Effect] = [
+        *readiness.corrections,
+        *out.effects,
+        *bypass_write.effects,
+    ]
     if first_evaluation and previous_mode is Mode.SAFETY_OFF:
         # After a load: assume the phones show the wording that fits now.
         state = replace(state, safety_blocked_notified=out.off_blocked is not None)
@@ -239,6 +275,7 @@ def evaluate(
             fallback=demand.fallback,
             in_grace=in_grace,
             safety=safety,
+            bypass_mismatch=bypass_write.mismatch,
         )
     }
     problems = tuple(
@@ -248,7 +285,7 @@ def evaluate(
 
     # 8. Next scheduled evaluation (timer ends, readiness re-check, reminder,
     #    grace end).
-    wake = [*readiness.wake_at, *wake_times(state)]
+    wake = [*readiness.wake_at, *bypass_write.wake_at, *wake_times(state)]
     if reminder_at is not None:
         wake.append(reminder_at)
     if in_grace:
@@ -266,6 +303,7 @@ def evaluate(
         problem_since=problem_since,
     )
     manual = state.manual
+    mean, mean_hours = outdoor_mean(state)
     decision = Decision(
         time=now,
         mode=mode,
@@ -296,7 +334,11 @@ def evaluate(
         warnings=by_priority(state.safety.active.values()),
         overridden_incidents=state.safety.overridden,
         awaiting_restart=awaiting_restart,
-        auto_boosts=tuple(boost for _, boost in sorted(state.auto_boosts.items())),
+        auto_boosts=tuple(auto for _, auto in sorted(state.auto_boosts.items())),
+        season=state.season,
+        outdoor_mean=mean,
+        outdoor_mean_hours=mean_hours,
+        bypass=bypass,
     )
     return decision, state, effects
 
@@ -564,7 +606,11 @@ class _QuietStrict:
 
 
 def _quiet_strict(
-    mode: Mode, reason: Reason, limits: Sequence[Limit], options: Options
+    mode: Mode,
+    reason: Reason,
+    limits: Sequence[Limit],
+    options: Options,
+    boost: BypassBoost | None = None,
 ) -> _QuietStrict | None:
     """When the quiet limit is strict for this target, or None (BHV-14).
 
@@ -572,7 +618,10 @@ def _quiet_strict(
     quiet limit active, a current flow above ``quiet_max_flow``, or above the
     target while the target is the quiet limit (reason ``quiet_limit``, e.g.
     quantised or clamped below it), is brought down without the dead band.
+    The night cap of the bypass boost is strict in the same way (BHV-63).
     """
+    if boost is not None and boost.night and reason is Reason.BYPASS_BOOST:
+        return _QuietStrict(max_flow=boost.level, capped=True)
     if mode not in (Mode.AUTOMATIC, Mode.FALLBACK) or Limit.QUIET not in limits:
         return None
     return _QuietStrict(
@@ -635,6 +684,7 @@ def _problem_ids(
     fallback: bool,
     in_grace: bool,
     safety: SafetyUpdate,
+    bypass_mismatch: bool,
 ) -> list[ProblemId]:
     """List the current problems; input problems are not raised during the grace.
 
@@ -650,6 +700,12 @@ def _problem_ids(
         snapshot.off_actuator is None or is_unavailable(snapshot.off_actuator.state)
     ):
         ids.append((ProblemKey.ACTUATOR_UNAVAILABLE, options.off_entity))
+    if options.has_bypass:
+        entity = snapshot.states.get(options.bypass_entity or "")
+        if entity is None or is_unavailable(entity.state):
+            ids.append((ProblemKey.ACTUATOR_UNAVAILABLE, options.bypass_entity))
+        elif bypass_mismatch:
+            ids.append((ProblemKey.BYPASS_MISMATCH, options.bypass_entity))
     ids.extend((ProblemKey.NOT_READY, entity_id) for entity_id in readiness.not_ready)
     if not in_grace:
         ids.extend((ProblemKey.INPUTS_INVALID, entity_id) for entity_id in invalid)

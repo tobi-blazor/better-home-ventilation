@@ -24,6 +24,10 @@ ControllerState
   stopped_by_integration: bool                # off actuator stopped by an integration write, see 02-control "Off and on"
   last_write: None | datetime
   last_written_flow: None | float
+  season: None | summer | winter              # 0.4, see 07-summer
+  outdoor_hours: hourly outdoor means          # rolling 24 h mean
+  bypass_open: bool                           # wanted position
+  bypass_closed_since: None | datetime
   last_mode: str                              # for change detection and events only
 ```
 
@@ -51,7 +55,7 @@ Between `off` and `boost` the last command wins, because both live in the single
 
 ## Target per mode
 
-`demand` = automatic demand after limits ([02-control.md](02-control.md#limits)). The target is shaped into the setpoint ([02-control.md](02-control.md#output-shaping)).
+`demand` = automatic demand after limits ([02-control.md](02-control.md#limits)), raised to the bypass boost while the open bypass cools (reason `bypass_boost`, [07-summer.md](07-summer.md#bypass-boost-bhv-62-bhv-63); also in `demand_unquiet`). The target is shaped into the setpoint ([02-control.md](02-control.md#output-shaping)).
 
 | Mode | Target | Reason | Quiet limit | Shaping |
 |---|---|---|---|---|
@@ -277,7 +281,7 @@ One rule for all off states (`off`, `safety_off`) and, since the owner decision 
 
 ## Persistence
 
-- Storage: `homeassistant.helpers.storage.Store`, version 1, key `better_home_ventilation.<entry_id>`. Minor version 1 = 0.1, minor version 2 = 0.2 (safety, `safety_restore`, `off_since`, `last_reminder`), minor version 3 = 0.3 (`auto_boosts`, `detector_cooldown`; migration 1.2 → 1.3 adds them empty); the minor bumps are backwards compatible, so older versions still read the data. Migration 1.1 → 1.2 sets `off_since` of a running pause to its start (`serialize.migrate_store_data`, called by the glue's `Store._async_migrate_func`).
+- Storage: `homeassistant.helpers.storage.Store`, version 1, key `better_home_ventilation.<entry_id>`. Minor version 1 = 0.1, minor version 2 = 0.2 (safety, `safety_restore`, `off_since`, `last_reminder`), minor version 3 = 0.3 (`auto_boosts`, `detector_cooldown`; migration 1.2 → 1.3 adds them empty), minor version 4 = 0.4 (season and bypass, [07-summer.md](07-summer.md#persistence)); the minor bumps are backwards compatible, so older versions still read the data. Migration 1.1 → 1.2 sets `off_since` of a running pause to its start (`serialize.migrate_store_data`, called by the glue's `Store._async_migrate_func`).
 - Content: the full `ControllerState` except `last_mode` derivations; datetimes as ISO strings in UTC.
 - Saved with `async_delay_save(…, 1)` after every state change.
 - Removed in `async_remove_entry`.

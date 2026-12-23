@@ -1,4 +1,4 @@
-"""Sensors: setpoint, reason, mode and end time (BHV-51, BHV-23).
+"""Sensors: setpoint, reason, mode, end time and season (BHV-51, BHV-23, BHV-64).
 
 docs/spec/04-interface.md#entities and #setpoint-attributes.
 """
@@ -17,8 +17,9 @@ from homeassistant.const import UnitOfVolumeFlowRate
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import SEASON_ENTITY_KEY
 from .controller import BetterVentilationConfigEntry, VentilationController
-from .engine.models import Decision, Mode, Reason
+from .engine.models import Decision, Mode, Reason, Season
 from .entity import PushedEntity
 
 PARALLEL_UPDATES = 0
@@ -34,14 +35,15 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors of an entry."""
     controller = entry.runtime_data
-    async_add_entities(
-        [
-            SetpointSensor(controller),
-            ReasonSensor(controller),
-            ModeSensor(controller),
-            EndsAtSensor(controller),
-        ]
-    )
+    entities: list[SensorEntity] = [
+        SetpointSensor(controller),
+        ReasonSensor(controller),
+        ModeSensor(controller),
+        EndsAtSensor(controller),
+    ]
+    if controller.options.has_season:
+        entities.append(SeasonSensor(controller))
+    async_add_entities(entities)
 
 
 def setpoint_attributes(decision: Decision) -> dict[str, Any]:
@@ -65,6 +67,7 @@ def setpoint_attributes(decision: Decision) -> dict[str, Any]:
             "boost": contributions.boost,
             "shower": contributions.shower,
             "cooking": contributions.cooking,
+            "bypass_boost": contributions.bypass_boost,
         },
         "co2_max": inputs.co2_max,
         "co2_max_entity": inputs.co2_max_entity,
@@ -155,3 +158,32 @@ class EndsAtSensor(PushedEntity, SensorEntity):
     def native_value(self) -> datetime | None:
         """Return the end time."""
         return self.decision.ends_at if self.decision else None
+
+
+class SeasonSensor(PushedEntity, SensorEntity):
+    """Summer or winter operation; unknown until it is determined (BHV-60)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(self, controller: VentilationController) -> None:
+        """Initialize the sensor."""
+        super().__init__(controller, SEASON_ENTITY_KEY)
+        self._attr_options = [str(season) for season in Season]
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the season."""
+        season = self.decision.season if self.decision else None
+        return str(season) if season is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the rolling outdoor mean and the number of hours behind it."""
+        decision = self.decision
+        if decision is None:
+            return None
+        mean = decision.outdoor_mean
+        return {
+            "outdoor_mean": round(mean, 1) if mean is not None else None,
+            "outdoor_mean_hours": decision.outdoor_mean_hours,
+        }

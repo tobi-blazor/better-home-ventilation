@@ -13,6 +13,7 @@ This specification describes **what** the integration does and the binding desig
 | [04-interface.md](04-interface.md) | device and entities, services, events, logbook, intents, notifications, repairs, diagnostics |
 | [05-architecture.md](05-architecture.md) | module layout, pure engine vs. HA glue, HA APIs, tooling, CI, releases |
 | [06-testing.md](06-testing.md) | test strategy, test scenarios, replay of recorded data, acceptance |
+| [07-summer.md](07-summer.md) | season, bypass control with dew point check, bypass boost (phase 0.4) |
 
 Requirement keywords: **must** = required for the phase it is assigned to, **should** = planned, may slip to a later phase, **could** = idea / backlog.
 
@@ -45,7 +46,6 @@ Better Home Ventilation replaces all of this with one config entry per ventilati
 
 - **Device drivers.** The integration only uses existing entities of the unit.
 - **Humidifiers.** Use HA's Generic Hygrostat. May become a separate feature later.
-- **Bypass / summer cooling logic** (dew point based bypass). Backlog.
 - **Ramps on mixed extract-air quality sensors** (IAQ/VOC/CO₂-equivalent in the extract duct). Deliberately not supported as demand inputs, see [02-control.md](02-control.md#inputs).
 - **Multi-zone systems** with motorised dampers. One config entry controls exactly one actuator.
 - **Cloud services.** Everything runs locally (`iot_class: calculated`).
@@ -113,7 +113,7 @@ The domain terms (unit, flow, contribution, demand, target, setpoint, mode, paus
 
 ### Summer and bypass
 
-Decided 2026-10-21; details (thresholds, sensors, dew point calculation, entities) are specified in a grilling session before phase 0.4 ([Q12](#open-questions)).
+Decided 2026-10-21; the details (thresholds, sensors, dew point calculation, writing, entities) are in [07-summer.md](07-summer.md) ([Q12](#open-questions)).
 
 | ID | Verb | Requirement | Phase |
 |---|---|---|---|
@@ -198,7 +198,7 @@ To be verified during implementation. Each answer goes into the respective docum
 | Q9 | ~~Does adding/changing/removing a config subentry reload the entry by itself?~~ **Answered 2026-10-14:** no, it only fires update listeners; the integration reloads through one update listener ([ADR 0001](../adr/0001-update-listener-instead-of-options-flow-with-reload.md)) | [01-configuration.md](01-configuration.md#principles) |
 | Q10 | Can HACS install from a **private** GitHub repository (needed for testing before the repo is public)? Otherwise copy `custom_components/` manually | [05-architecture.md](05-architecture.md#ci-and-releases) |
 | Q11 | ~~What does an external start of the unit mean during `safety_off`?~~ **Answered 2026-10-29 (owner):** an override of the current warnings, like "Keep ventilating" (source `external`, trigger `override`); a new warning (different incident) shuts down again. It also ends a pause and acts while control is disabled | [03-modes.md](03-modes.md#flow), [02-control.md](02-control.md#writing) |
-| Q12 | Details of the summer operation (BHV-60–64): temperature threshold and hysteresis for the season, which indoor/outdoor temperature and humidity sensors are needed for the dew point check, bypass actuator mapping, interaction with profiles (e.g. the winter profile in summer) and with the quiet limit; to be specified in a grilling session before 0.4 | README, 02-control, 01-configuration |
+| Q12 | ~~Details of the summer operation (BHV-60–64): temperature threshold and hysteresis for the season, which indoor/outdoor temperature and humidity sensors are needed for the dew point check, bypass actuator mapping, interaction with profiles (e.g. the winter profile in summer) and with the quiet limit~~ **Answered 2026-12-22** (from ventilation practice, the requirements of 2026-10-21 and the rules of the earlier phases, on request of the owner instead of a grilling session; the default values are to be confirmed in the first summer): season from the 24 h mean ≥ 15 °C with 2 K hysteresis or an entity; the bypass opens from 24 °C indoors when the outdoor air is 2 K cooler and its dew point 1 K lower (mean indoor temperature, mean living humidity, one outdoor temperature and one outdoor humidity sensor); two named positions of a `select` or `switch`; the profiles do not change the bypass, only the quiet profile counts as night for the bypass boost; the bypass boost is applied after the limits with its own night cap | [07-summer.md](07-summer.md) |
 | Q13 | ~~Readiness gate and safety: an unmet readiness condition currently also blocks the safety TurnOff, so it can delay a safety shutdown. Should the safety off bypass the readiness gate?~~ **Answered 2026-10-30 (owner):** no, keep as implemented: the readiness gate also applies to the safety TurnOff. With an unmet condition the off is not written (corrected as usual, written once the condition is met) and the problem `not_ready` is reported (sensor and problem notification after `problem_delay`) | [02-control.md](02-control.md#readiness-and-availability) |
 | Q14 | ~~With `safety_when_disabled` off and control disabled, a warning sends no notification. Should it still notify?~~ **Answered 2026-10-30 (owner):** yes. The notification `safety_disabled` (option `notify_safety`, action `OK` only) says that the integration does not switch the unit off because control is off; it is cleared when the warning ends. Nothing is written | [03-modes.md](03-modes.md#safety-shutdown) |
 | Q15 | ~~A unit left stopped while control is disabled is in mode `disabled`, not an off state, so it gets no reminder (BHV-24). Should reminders also cover a stopped unit in `disabled`?~~ **Answered 2026-10-30 (owner):** yes. While control is disabled and the unit is stopped (off actuator stopped, or the actuator at its lowest value without one) the reminders apply as for an off state: first after `off_notice_after`, then every 24 h, with the reminder action; they stop when the unit runs again or control is switched on | [03-modes.md](03-modes.md#reminders-bhv-24) |

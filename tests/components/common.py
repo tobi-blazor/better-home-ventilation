@@ -34,9 +34,11 @@ from custom_components.better_home_ventilation.const import (
     CONF_CO2_SENSORS,
     CONF_COOKING_SENSORS,
     CONF_HUMIDITY_SENSORS,
+    CONF_INDOOR_TEMPERATURE_SENSORS,
     CONF_MAX_FLOW,
     CONF_NOTIFY_SERVICES,
     CONF_PRESENCE_ENTITIES,
+    CONF_SEASON_SUMMER_STATES,
     DEFAULTS,
     DOMAIN,
     defaults_for_max_flow,
@@ -57,8 +59,24 @@ PERSON = "person.resident"
 BATHROOM_HUMIDITY = "sensor.bathroom_humidity"
 KITCHEN_VOC = "sensor.kitchen_voc"
 HOB_POWER = "sensor.hob_power"
+OUTDOOR_TEMPERATURE = "sensor.outdoor_temperature"
+OUTDOOR_HUMIDITY = "sensor.outdoor_humidity"
+INDOOR_TEMPERATURE = "sensor.living_room_temperature"
+BYPASS_SELECT = "select.unit_bypass"
+SEASON_BOOLEAN = "input_boolean.summer"
 STANDBY_SWITCH = "switch.unit_standby"
 CONTROL_MODE = "select.unit_control_mode"
+
+#: Season entity and bypass select with all their sensors (0.4).
+SUMMER_OPTIONS: dict[str, Any] = {
+    "season_entity": SEASON_BOOLEAN,
+    "outdoor_temperature_sensor": OUTDOOR_TEMPERATURE,
+    "outdoor_humidity_sensor": OUTDOOR_HUMIDITY,
+    "indoor_temperature_sensors": [INDOOR_TEMPERATURE],
+    "bypass_entity": BYPASS_SELECT,
+    "bypass_open_state": "Open",
+    "bypass_closed_state": "Closed",
+}
 
 STAGE_OPTIONS = ["Off", "Stage 1", "Stage 2", "Stage 3"]
 
@@ -77,6 +95,8 @@ def entry_options(*remove: str, **overrides: Any) -> dict[str, Any]:
         CONF_NOTIFY_SERVICES: [],
         CONF_BATHROOM_HUMIDITY_SENSORS: [],
         CONF_COOKING_SENSORS: [],
+        CONF_SEASON_SUMMER_STATES: [],
+        CONF_INDOOR_TEMPERATURE_SENSORS: [],
         **overrides,
     }
     for key in remove:
@@ -243,3 +263,16 @@ def sections(schema: Any) -> dict[str, Any]:
         for marker, value in schema.schema.items()
         if isinstance(value, section)
     }
+
+
+def form_input(result: Any, **changes: Any) -> dict[str, Any]:
+    """Return the suggested values of a form as nested input, with changes."""
+    # The frontend sends every section, empty or not.
+    user_input: dict[str, Any] = {name: {} for name in sections(result["data_schema"])}
+    for key, (section_name, marker, _) in schema_fields(result["data_schema"]).items():
+        value = changes.get(key, (marker.description or {}).get("suggested_value"))
+        if value is None:
+            continue
+        target = user_input if section_name is None else user_input[section_name]
+        target[key] = value
+    return user_input

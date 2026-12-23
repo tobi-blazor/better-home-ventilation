@@ -34,6 +34,8 @@ def test_defaults_for_max_flow_400_matches_spec_table() -> None:
         "shower_level": 250,
         "cooking_level": 250,
         "auto_boost_quiet_cap": 200,
+        "bypass_boost_flow": 300,
+        "bypass_boost_night_flow": 200,
     }
 
 
@@ -106,7 +108,11 @@ def test_03_defaults() -> None:
 def test_migrate_options_2_to_3_adds_03_defaults_relative_to_max_flow() -> None:
     """Options minor version 2 -> 3: levels from the stored max flow (rounded to 5)."""
     old = {"actuator": "number.flow", "max_flow": 350, "shower_rise": 10}
-    migrated = migrate_options(old, 2)
+    migrated = {
+        key: value
+        for key, value in migrate_options(old, 2).items()
+        if key not in ADDED_IN_MINOR_VERSION[4]
+    }
     assert migrated == {
         "actuator": "number.flow",
         "max_flow": 350,
@@ -140,7 +146,7 @@ def test_migrate_options_1_to_2_adds_defaults_and_keeps_values() -> None:
     migrated = {
         key: value
         for key, value in migrate_options(old, 1).items()
-        if key not in ADDED_IN_MINOR_VERSION[3]
+        if key not in (*ADDED_IN_MINOR_VERSION[3], *ADDED_IN_MINOR_VERSION[4])
     }
     assert migrated == {
         "actuator": "number.flow",
@@ -157,6 +163,26 @@ def test_migrate_options_1_to_2_adds_defaults_and_keeps_values() -> None:
     assert set(migrated) - set(old) <= set(ADDED_IN_MINOR_VERSION[2])
     assert "notify_services" not in old  # input unchanged
     assert migrate_options(old, 0) == migrate_options(old, 1)
+
+
+def test_migrate_options_3_to_4_adds_the_summer_defaults() -> None:
+    """Options minor version 3 -> 4: nothing is active until entities are chosen."""
+    old = {"actuator": "number.flow", "max_flow": 350}
+    assert migrate_options(old, 3) == {
+        **old,
+        "season_threshold": 15,
+        "season_hysteresis": 2,
+        "season_summer_states": [],
+        "indoor_temperature_sensors": [],
+        "bypass_indoor_target": 24,
+        "bypass_hysteresis": 1,
+        "bypass_temperature_difference": 2,
+        "bypass_dew_point_margin": 1,
+        "bypass_outdoor_min": 10,
+        "bypass_boost_enabled": True,
+        "bypass_boost_flow": 265,  # 262.5
+        "bypass_boost_night_flow": 175,
+    }
 
 
 def test_migrate_options_current_version_is_a_copy() -> None:

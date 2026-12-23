@@ -27,7 +27,7 @@ The design follows the Home Assistant developer documentation and the patterns o
 
 ## Config flow
 
-`ConfigFlow`, `VERSION = 1`, `MINOR_VERSION = 3` (1 in 0.1, 2 in 0.2; the migration 1.1 → 1.2 adds the defaults of the options steps `safety` and `notifications`, 1.2 → 1.3 the defaults of the sections `shower`, `cooking` and `common` of the step `boosts`, with the levels and the cap calculated from the stored `max_flow`; `engine/options.py` `migrate_options`). Three short steps, the second only when needed. The entry is created with `data={}`, `options={…all fields and defaults…}`, `title=name`. The name is stored only as the title, not in `options`.
+`ConfigFlow`, `VERSION = 1`, `MINOR_VERSION = 4` (1 in 0.1, 2 in 0.2, 3 in 0.3, 4 in 0.4; the migration 1.1 → 1.2 adds the defaults of the options steps `safety` and `notifications`, 1.2 → 1.3 the defaults of the sections `shower`, `cooking` and `common` of the step `boosts`, with the levels and the cap calculated from the stored `max_flow`, 1.3 → 1.4 the defaults of the step `summer`, the bypass boost flows likewise; `engine/options.py` `migrate_options`). Three short steps, the second only when needed. The entry is created with `data={}`, `options={…all fields and defaults…}`, `title=name`. The name is stored only as the title, not in `options`.
 
 ### Step `user`
 
@@ -155,6 +155,34 @@ A detector is active when its sensors are set. There are no separate "enabled" s
 
 Details (decided 2026-10-30 for M11): `shower_rise` and `shower_end_offset` have step 0.5 %; `cooking_rise`, `cooking_end_offset` and `cooking_trigger_threshold` have no unit (the unit of the sensor; the threshold is ≥ 0, step any). The sections `shower` and `cooking` are expanded, `common` is collapsed. `bathroom_humidity_sensors` and `cooking_sensors` are stored as lists (empty = off); `cooking_trigger` is optional and removed from `options` when cleared. The detector sensors and the trigger entity must exist (`sensor_not_found`, on the section). The `actuator` step's max-flow hint also names `shower_level`, `cooking_level` and `auto_boost_quiet_cap`.
 
+### `summer`
+
+Phase 0.4. What the values mean: [07-summer.md](07-summer.md). All sections are expanded.
+
+| Section | Field | Selector | Default | Requirement |
+|---|---|---|---|---|
+| `season` | `outdoor_temperature_sensor` | `EntitySelector(domain="sensor", device_class="temperature")` | – | BHV-60, BHV-61 |
+| `season` | `season_threshold` | `NumberSelector(5–25, step 0.5, °C)` | 15 °C | BHV-60 |
+| `season` | `season_hysteresis` | `NumberSelector(0–5, step 0.5, K)` | 2 K | BHV-60 |
+| `season` | `season_entity` | `EntitySelector` (on/off entities, `select`, `input_select`, `sensor`, `climate`) | – | BHV-60 |
+| `season` | `season_summer_states` | `SelectSelector(multiple, custom_value)` with the options or HVAC modes of the stored season entity | empty (= `on`) | BHV-60 |
+| `bypass` | `bypass_entity` | `EntitySelector(domain=["select","input_select","switch","input_boolean"])` | – (bypass off) | BHV-61 |
+| `bypass` | `indoor_temperature_sensors` | `EntitySelector(sensor, temperature, multiple)` | empty | BHV-61 |
+| `bypass` | `outdoor_humidity_sensor` | `EntitySelector(sensor, humidity)` | – | BHV-61 |
+| `bypass` | `bypass_lock_entity` | `EntitySelector` (on/off entities) | – | BHV-61 |
+| `bypass` | `bypass_indoor_target` | `NumberSelector(18–30, step 0.5, °C)` | 24 °C | BHV-61 |
+| `bypass` | `bypass_hysteresis` | `NumberSelector(0–5, step 0.5, K)` | 1 K | BHV-61 |
+| `bypass` | `bypass_temperature_difference` | `NumberSelector(0–10, step 0.5, K)` | 2 K | BHV-61 |
+| `bypass` | `bypass_dew_point_margin` | `NumberSelector(0–10, step 0.5, K)` | 1 K | BHV-61 |
+| `bypass` | `bypass_outdoor_min` | `NumberSelector(0–20, step 0.5, °C)` | 10 °C | BHV-61 |
+| `bypass_boost` | `bypass_boost_enabled` | `BooleanSelector` | on | BHV-62 |
+| `bypass_boost` | `bypass_boost_flow` | `NumberSelector(m³/h)` | 75 % of max | BHV-62 |
+| `bypass_boost` | `bypass_boost_night_flow` | `NumberSelector(m³/h)`, 0 = none at night | 50 % of max | BHV-63 |
+
+With a `bypass_entity` the step `bypass_positions` follows: `bypass_open_state` and `bypass_closed_state`, each with the options of the `select` or `on`/`off` (selectors as `expected_state` of the [readiness conditions](#readiness-conditions-config-subentries)). They are pre-filled with the stored values if the entity is unchanged, otherwise with on = open for a switch and empty for a select; both steps are saved together. Without a `bypass_entity` the two keys are removed. Optional entities are removed from `options` when cleared. The `actuator` step's max-flow hint also names the two bypass boost flows.
+
+The humidity sensors of the step `inputs` can be removed later although a bypass is configured; the bypass then stays closed with the reason `inputs_invalid`.
+
 ### `safety`
 
 | Key | Selector | Default |
@@ -250,16 +278,21 @@ Validation: `source_required` (none or both of entity and device, on `base`), `i
 | off actuator exists (state or registry entry) | `off_entity` (reported on section `off`) | `off_entity_not_found` |
 | off actuator is not the actuator | `off_entity` (reported on section `off`) | `off_entity_is_actuator` |
 | at least one CO₂ or humidity sensor | `base` | `no_inputs` |
-| every CO₂, humidity, bathroom humidity and cooking sensor and the cooking trigger exists (state or registry entry) | the field (in the step `boosts` its section) | `sensor_not_found` |
+| every CO₂, humidity, bathroom humidity and cooking sensor, the cooking trigger and every entity of the step `summer` exists (state or registry entry) | the field (in the steps `boosts` and `summer` its section) | `sensor_not_found` |
 | `co2_start < co2_end` | `co2_end` | `co2_range` |
 | `humidity_high_start < humidity_high_end` | `humidity_high_end` | `humidity_range` |
 | `dryness_threshold + dryness_hysteresis < humidity_high_start` | `dryness_threshold` | `dryness_overlap` |
 | `min_flow ≤ fallback_flow ≤ max_flow` | `fallback_flow` | `fallback_range` |
 | `min_flow ≤ quiet_max_flow ≤ max_flow` | `quiet_max_flow` | `quiet_range` |
-| every level and cap within `min_flow`…`max_flow` (`boost_default_level`, `shower_level`, `cooking_level`, `auto_boost_quiet_cap`) | the field | `level_range` |
+| every level and cap within `min_flow`…`max_flow` (`boost_default_level`, `shower_level`, `cooking_level`, `auto_boost_quiet_cap`, `bypass_boost_flow`) | the field | `level_range` |
+| `bypass_boost_night_flow` is 0 or within `min_flow`…`max_flow` | the field | `bypass_night_range` |
+| a `season_entity` that is not an on/off entity has at least one summer state | `season_summer_states` | `season_states_required` |
+| a `bypass_entity` needs outdoor temperature, outdoor humidity, an indoor temperature and a living humidity sensor | `bypass_entity` | `bypass_inputs` |
+| the bypass entity is not the actuator, the off actuator or the entity of a readiness condition | `bypass_entity`, `actuator`, `off_entity`, and `entity_id` of the readiness condition | `bypass_entity_in_use`; readiness condition `entity_is_bypass` |
+| the open and the closed state differ | `base` of `bypass_positions` | `bypass_positions` |
 | `night_start ≠ night_end` | `night_end` | `night_window` |
 | `auto_correct` only for writable domains | `base` (the field is not shown for other domains) | `not_correctable` |
-| a sensor appears in more than one input group (CO₂, living humidity, bathroom humidity, cooking sensors, cooking trigger, in this order) | the later field; if it is not in the form, the earlier one (e.g. a living humidity sensor that is stored as bathroom sensor, in the step `inputs`) | `duplicate_sensor` |
+| a sensor appears in more than one input group (CO₂, living humidity, bathroom humidity, cooking sensors, cooking trigger, outdoor temperature, indoor temperature, outdoor humidity, in this order) | the later field; if it is not in the form, the earlier one (e.g. a living humidity sensor that is stored as bathroom sensor, in the step `inputs`) | `duplicate_sensor` |
 
 Range limits of single fields are enforced by the selectors and are not repeated as errors.
 
@@ -276,6 +309,8 @@ Defaults given as "x % of max flow" are calculated when the entry is created, ro
 | `boost_default_level` | 300 |
 | `shower_level`, `cooking_level` | 250 |
 | `auto_boost_quiet_cap` | 200 |
+| `bypass_boost_flow` | 300 |
+| `bypass_boost_night_flow` | 200 |
 
 ## Stored format
 

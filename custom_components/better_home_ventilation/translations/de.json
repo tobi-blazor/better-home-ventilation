@@ -72,9 +72,13 @@
     "error": {
       "actuator_in_use": "Dieser Aktor wird bereits von einem anderen Better-Home-Ventilation-Eintrag gesteuert.",
       "actuator_not_found": "Die Aktor-Entität existiert nicht.",
+      "bypass_entity_in_use": "Die Bypass-Entität darf nicht der Aktor, der Aus-Aktor oder die Entität einer Bereitschaftsbedingung sein.",
+      "bypass_inputs": "Der Bypass braucht Außentemperatur, Außenfeuchte, eine Innentemperatur und einen Feuchtesensor der Räume (Schritt Eingänge).",
+      "bypass_night_range": "Die Obergrenze nachts muss 0 sein oder zwischen Mindest- und maximalem Volumenstrom liegen.",
+      "bypass_positions": "Offen und geschlossen müssen verschiedene Zustände sein.",
       "co2_range": "Das CO₂-Ende muss höher als der CO₂-Beginn sein.",
       "dryness_overlap": "Die Trockenheitsschwelle plus Hysterese muss unter dem Beginn der Feuchte-Rampe liegen.",
-      "duplicate_sensor": "Ein Sensor ist in mehr als einer Eingangsgruppe ausgewählt (CO₂, Raumfeuchte, Badfeuchte, Kochen).",
+      "duplicate_sensor": "Ein Sensor ist in mehr als einer Eingangsgruppe ausgewählt (CO₂, Raumfeuchte, Badfeuchte, Kochen, Außen- und Innentemperatur, Außenfeuchte).",
       "fallback_range": "Der Ersatz-Volumenstrom muss zwischen Mindest- und maximalem Volumenstrom liegen.",
       "humidity_range": "Das Ende der Feuchte-Rampe muss höher als ihr Beginn sein.",
       "level_range": "Stufen und die Ruhe-Obergrenze müssen zwischen Mindest- und maximalem Volumenstrom liegen.",
@@ -84,9 +88,10 @@
       "off_entity_not_found": "Die Entität des Aus-Aktors existiert nicht.",
       "quiet_range": "Der Ruhe-Volumenstrom muss zwischen Mindest- und maximalem Volumenstrom liegen.",
       "reminder_too_short": "Eine Erinnerung braucht mindestens 1 Minute.",
+      "season_states_required": "Bitte die Zustände der Jahreszeit-Entität auswählen, die Sommer bedeuten.",
       "select_mapping": "Bitte für mindestens zwei Optionen einen Volumenstrom eingeben, jeweils mit unterschiedlichem Wert.",
       "select_options": "Die Auswahl-Entität braucht mindestens zwei Optionen.",
-      "sensor_not_found": "Mindestens einer der ausgewählten Sensoren existiert nicht."
+      "sensor_not_found": "Mindestens eine der ausgewählten Entitäten existiert nicht."
     },
     "step": {
       "init": {
@@ -97,6 +102,7 @@
           "inputs": "Eingänge",
           "control": "Regelung",
           "boosts": "Boost",
+          "summer": "Sommer",
           "safety": "Sicherheit",
           "notifications": "Benachrichtigungen"
         },
@@ -104,14 +110,15 @@
           "actuator": "Aktor-Entität, maximaler Volumenstrom, Aus-Aktor und Wertebereich.",
           "inputs": "CO₂- und Feuchtesensoren der Räume sowie Anwesenheits-Entitäten.",
           "control": "CO₂- und Feuchte-Rampen, Volumenströme, Ruhe- und Abwesenheitsbegrenzung und wie ruhig das Gerät läuft.",
-          "boosts": "Standarddauer und -stufe eines manuellen Boosts.",
+          "boosts": "Manueller Boost sowie Dusch- und Kocherkennung.",
+          "summer": "Jahreszeit, Bypass zur freien Kühlung in kühlen Nächten und Bypass-Boost.",
           "safety": "Bestätigung des Wiedereinschaltens nach einer Warnung und Sicherheit bei ausgeschalteter Regelung.",
           "notifications": "Telefone, welche Benachrichtigungen sie erhalten und wann Erinnerungen kommen."
         }
       },
       "actuator": {
         "title": "Aktor",
-        "description": "Die Volumenströme wurden beim Anlegen aus dem maximalen Volumenstrom berechnet und ändern sich nicht mit ihm (maximal {max_flow} m³/h, Minimum {min_flow} m³/h, Ersatz {fallback_flow} m³/h, Ruhebegrenzung {quiet_max_flow} m³/h, Boost {boost_default_level} m³/h, Duschen {shower_level} m³/h, Kochen {cooking_level} m³/h, Ruhe-Obergrenze automatischer Boosts {auto_boost_quiet_cap} m³/h). Passe sie bei Bedarf unter Regelung und Boost an.",
+        "description": "Die Volumenströme wurden beim Anlegen aus dem maximalen Volumenstrom berechnet und ändern sich nicht mit ihm (maximal {max_flow} m³/h, Minimum {min_flow} m³/h, Ersatz {fallback_flow} m³/h, Ruhebegrenzung {quiet_max_flow} m³/h, Boost {boost_default_level} m³/h, Duschen {shower_level} m³/h, Kochen {cooking_level} m³/h, Ruhe-Obergrenze automatischer Boosts {auto_boost_quiet_cap} m³/h, Bypass-Boost {bypass_boost_flow} m³/h, nachts {bypass_boost_night_flow} m³/h). Passe sie bei Bedarf unter Regelung, Boost und Sommer an.",
         "data": {
           "actuator": "Aktor",
           "max_flow": "Maximaler Volumenstrom"
@@ -379,6 +386,82 @@
           }
         }
       },
+      "summer": {
+        "title": "Sommer",
+        "description": "Freie Kühlung: Der Bypass führt kühle Außenluft am Wärmetauscher vorbei. Die Integration öffnet ihn nur im Sommer, solange es innen zu warm und die Außenluft kühler und trockener ist. Ohne Bypass-Entität wird nur die Jahreszeit angezeigt.",
+        "sections": {
+          "season": {
+            "name": "Jahreszeit",
+            "description": "Der Bypass öffnet nur im Sommer. Die Jahreszeit ergibt sich aus der Außentemperatur oder, falls ausgewählt, aus einer eigenen Entität.",
+            "data": {
+              "outdoor_temperature_sensor": "Außentemperatur",
+              "season_threshold": "Sommer ab",
+              "season_hysteresis": "Hysterese",
+              "season_entity": "Jahreszeit-Entität",
+              "season_summer_states": "Zustände für Sommer"
+            },
+            "data_description": {
+              "outdoor_temperature_sensor": "Sensor im Schatten, nicht im Zuluftkanal nach dem Wärmetauscher. Sein Mittel der letzten 24 Stunden bestimmt die Jahreszeit; auch der Bypass braucht ihn.",
+              "season_threshold": "Der Sommer beginnt, wenn das Mittel der Außentemperatur der letzten 24 Stunden diesen Wert erreicht. Dafür sind Werte aus mindestens 18 Stunden nötig.",
+              "season_hysteresis": "Der Winter beginnt, wenn das Mittel um mehr als diesen Wert unter die Schwelle fällt.",
+              "season_entity": "Optional und mit Vorrang vor der Temperatur: zum Beispiel ein eigener Helfer oder der Kühlbetrieb einer Wärmepumpe.",
+              "season_summer_states": "Zustände der Jahreszeit-Entität, die Sommer bedeuten. Leer bedeutet An; Entitäten ohne An/Aus brauchen mindestens einen Zustand."
+            }
+          },
+          "bypass": {
+            "name": "Bypass",
+            "description": "Der Bypass und wonach er entschieden wird. Alle Sensoren sind nötig, für den Taupunkt außerdem ein Feuchtesensor der Räume (Schritt Eingänge).",
+            "data": {
+              "bypass_entity": "Bypass-Entität",
+              "indoor_temperature_sensors": "Innentemperaturen",
+              "outdoor_humidity_sensor": "Außenfeuchte",
+              "bypass_lock_entity": "Sperre",
+              "bypass_indoor_target": "Kühlen ab",
+              "bypass_hysteresis": "Hysterese",
+              "bypass_temperature_difference": "Temperaturdifferenz",
+              "bypass_dew_point_margin": "Taupunktabstand",
+              "bypass_outdoor_min": "Niedrigste Außentemperatur"
+            },
+            "data_description": {
+              "bypass_entity": "Eine Auswahl mit einer Option je Stellung oder ein Schalter. Welcher Zustand offen und geschlossen bedeutet, wird danach gefragt. Die eigene Automatik des Geräts wird nicht verwendet.",
+              "indoor_temperature_sensors": "Temperatursensoren der Räume; es zählt ihr Mittelwert.",
+              "outdoor_humidity_sensor": "Nötig für den Taupunkt: Feuchte Außenluft bleibt draußen, auch wenn sie kühler ist.",
+              "bypass_lock_entity": "Optional: Solange diese Entität an (oder nicht verfügbar) ist, bleibt der Bypass geschlossen, zum Beispiel die Taupunktsperre einer Flächenkühlung.",
+              "bypass_indoor_target": "Der Bypass öffnet, wenn die Innentemperatur diesen Wert erreicht.",
+              "bypass_hysteresis": "Es wird bis so weit unter den Wert darüber gekühlt, dann schließt der Bypass.",
+              "bypass_temperature_difference": "Zum Öffnen muss die Außenluft mindestens so viel kühler sein. Geschlossen wird, wenn sie wärmer als innen ist.",
+              "bypass_dew_point_margin": "Zum Öffnen muss der Taupunkt außen mindestens so viel niedriger sein. Geschlossen wird, wenn er höher als innen ist.",
+              "bypass_outdoor_min": "Darunter bleibt der Bypass geschlossen, gegen kalte Zugluft und Kondenswasser an den Kanälen."
+            }
+          },
+          "bypass_boost": {
+            "name": "Bypass-Boost",
+            "description": "Erhöht den Volumenstrom, solange der offene Bypass kühlt. Ruhe- und Abwesenheitsbegrenzung gelten dafür nicht, nachts gilt eine eigene Obergrenze.",
+            "data": {
+              "bypass_boost_enabled": "Bypass-Boost",
+              "bypass_boost_flow": "Volumenstrom",
+              "bypass_boost_night_flow": "Obergrenze nachts"
+            },
+            "data_description": {
+              "bypass_boost_enabled": "Aus: Der Bypass öffnet, der Volumenstrom bleibt aber beim normalen Bedarf.",
+              "bypass_boost_flow": "Volumenstrom, solange der Bypass kühlt. Ist der automatische Bedarf höher, gilt dieser.",
+              "bypass_boost_night_flow": "Höchster Volumenstrom des Bypass-Boosts im Nachtfenster und im Profil Ruhe den ganzen Tag. 0 bedeutet kein Bypass-Boost in der Nacht."
+            }
+          }
+        }
+      },
+      "bypass_positions": {
+        "title": "Bypass-Stellungen",
+        "description": "Welcher Zustand von {entity} bedeutet, dass der Bypass offen ist, und welcher, dass er geschlossen ist? Wähle keine Automatik des Geräts.",
+        "data": {
+          "bypass_open_state": "Offen",
+          "bypass_closed_state": "Geschlossen"
+        },
+        "data_description": {
+          "bypass_open_state": "Zustand, der den Bypass öffnet (Außenluft umgeht den Wärmetauscher).",
+          "bypass_closed_state": "Zustand, der den Bypass schließt (Wärmerückgewinnung)."
+        }
+      },
       "safety": {
         "title": "Sicherheit",
         "description": "Warnquellen werden als eigene Einträge hinzugefügt: auf der [Integrationsseite]({integration_url}) **Warnquelle hinzufügen** wählen. Diese Einstellungen gelten für alle.",
@@ -424,7 +507,8 @@
         "already_configured": "Für diese Entität gibt es bereits eine Bereitschaftsbedingung."
       },
       "error": {
-        "not_correctable": "Der Zustand dieser Entität kann nicht gesetzt werden, daher ist keine automatische Korrektur möglich."
+        "not_correctable": "Der Zustand dieser Entität kann nicht gesetzt werden, daher ist keine automatische Korrektur möglich.",
+        "entity_is_bypass": "Die Integration steuert diese Entität als Bypass; sie kann keine Bereitschaftsbedingung sein."
       },
       "step": {
         "user": {
@@ -627,6 +711,47 @@
       },
       "cooking_detected": {
         "name": "Kochen erkannt"
+      },
+      "bypass": {
+        "name": "Bypass",
+        "state_attributes": {
+          "target": {
+            "name": "Gewünschte Stellung",
+            "state": {
+              "open": "Offen",
+              "closed": "Geschlossen"
+            }
+          },
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "cooling": "Kühlung mit Außenluft",
+              "season_unknown": "Jahreszeit noch nicht bekannt",
+              "winter": "Winter",
+              "locked": "gesperrt",
+              "inputs_invalid": "ein Sensor hat keinen gültigen Wert",
+              "indoor_cool": "innen kühl genug",
+              "outdoor_cold": "Außenluft zu kalt",
+              "outdoor_warm": "Außenluft nicht kühler",
+              "outdoor_humid": "Außenluft nicht trockener",
+              "waiting": "gerade erst geschlossen",
+              "unit_off": "Gerät ist aus",
+              "startup": "gerade gestartet"
+            }
+          },
+          "indoor_temperature": {
+            "name": "Innentemperatur"
+          },
+          "outdoor_temperature": {
+            "name": "Außentemperatur"
+          },
+          "indoor_dew_point": {
+            "name": "Taupunkt innen"
+          },
+          "outdoor_dew_point": {
+            "name": "Taupunkt außen"
+          }
+        }
       }
     },
     "button": {
@@ -692,6 +817,7 @@
           "boost": "Boost",
           "shower": "Dusche",
           "cooking": "Kochen",
+          "bypass_boost": "Bypass-Kühlung",
           "off": "Aus",
           "safety_off": "Sicherheitsabschaltung"
         }
@@ -711,6 +837,21 @@
       },
       "ends_at": {
         "name": "Endet um"
+      },
+      "season": {
+        "name": "Jahreszeit",
+        "state": {
+          "summer": "Sommer",
+          "winter": "Winter"
+        },
+        "state_attributes": {
+          "outdoor_mean": {
+            "name": "Mittel außen (24 h)"
+          },
+          "outdoor_mean_hours": {
+            "name": "Stunden im Mittel"
+          }
+        }
       }
     },
     "switch": {
@@ -797,6 +938,8 @@
     "logbook_trigger_inputs_lost": "Eingänge verloren",
     "logbook_trigger_inputs_restored": "Eingänge wieder gültig",
     "logbook_trigger_control_switch": "Regelungsschalter",
+    "logbook_bypass_open": "Bypass geöffnet ({reason})",
+    "logbook_bypass_closed": "Bypass geschlossen ({reason})",
     "provider_nina": "NINA (Details vom NINA-Dienst)",
     "provider_dwd_weather_warnings": "DWD-Wetterwarnungen (nummerierte Attribute)",
     "provider_environment_canada": "Environment Canada (Titel der Meldungen)",
@@ -823,6 +966,7 @@
     "notify_problem_not_ready": "Die Bereitschaftsbedingung an {entities} ist nicht erfüllt; es wird nichts an das Gerät geschrieben.",
     "notify_problem_write_failed": "Das Schreiben an das Gerät ist fehlgeschlagen.",
     "notify_problem_write_mismatch": "Das Gerät hat den geschriebenen Wert nicht übernommen.",
+    "notify_problem_bypass_mismatch": "{entities} übernimmt die Bypass-Stellung nicht; die Lüftung selbst läuft normal weiter.",
     "notify_problem_inputs_invalid": "Diese Eingänge sind ungültig und werden ignoriert: {entities}.",
     "notify_problem_no_valid_co2": "Kein CO₂-Sensor liefert einen gültigen Wert; das Gerät läuft mit dem Ersatz-Volumenstrom.",
     "notify_problem_warning_source_unavailable": "Die Warnquelle {entities} ist nicht verfügbar und kann das Gerät nicht abschalten.",
@@ -843,6 +987,12 @@
     "issue_where_bathroom_humidity_sensors": "Feuchtesensoren im Bad (Schritt Boost)",
     "issue_where_cooking_sensors": "Luftqualitätssensoren in der Küche (Schritt Boost)",
     "issue_where_cooking_trigger": "Auslöser-Entität fürs Kochen (Schritt Boost)",
+    "issue_where_outdoor_temperature_sensor": "Außentemperatur (Schritt Sommer)",
+    "issue_where_season_entity": "Jahreszeit-Entität (Schritt Sommer)",
+    "issue_where_bypass_entity": "Bypass (Schritt Sommer)",
+    "issue_where_indoor_temperature_sensors": "Innentemperaturen (Schritt Sommer)",
+    "issue_where_outdoor_humidity_sensor": "Außenfeuchte (Schritt Sommer)",
+    "issue_where_bypass_lock_entity": "Bypass-Sperre (Schritt Sommer)",
     "issue_where_readiness_condition": "Bereitschaftsbedingung {title}",
     "issue_where_warning_source": "Warnquelle {title}",
     "intent_boost": "{name} läuft bis {time} verstärkt mit {level} m³/h.",

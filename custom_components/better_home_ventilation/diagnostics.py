@@ -25,6 +25,7 @@ from .controller import (
     BetterVentilationConfigEntry,
     VentilationController,
     detector_entities,
+    summer_inputs,
 )
 from .engine.models import entity_domain, is_unavailable
 from .engine.serialize import state_to_dict
@@ -75,6 +76,8 @@ def _entity_ids(controller: VentilationController) -> list[str]:
                 *options.humidity_sensors,
                 *options.presence_entities,
                 *detector_entities(options),
+                *summer_inputs(options),
+                *([options.bypass_entity] if options.bypass_entity else []),
                 *(condition.entity_id for condition in options.readiness_conditions),
                 *(
                     entity_id

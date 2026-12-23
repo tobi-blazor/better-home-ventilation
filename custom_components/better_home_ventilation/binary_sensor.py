@@ -1,4 +1,4 @@
-"""Problem, safety warning and detection sensors (docs/spec/04-interface.md#entities)."""
+"""Problem, safety warning, detection and bypass sensors (docs/spec/04-interface.md#entities)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import COOKING_ENTITY_KEY, SHOWER_ENTITY_KEY
+from .const import BYPASS_ENTITY_KEY, COOKING_ENTITY_KEY, SHOWER_ENTITY_KEY
 from .controller import BetterVentilationConfigEntry, VentilationController
 from .engine.models import AutoBoostKind, Decision
 from .entity import PushedEntity
@@ -28,7 +28,8 @@ async def async_setup_entry(
     """Set up the problem sensor and the sensors of configured features.
 
     The safety warning needs a warning source, the shower and cooking
-    detection their sensors (or the cooking trigger entity).
+    detection their sensors (or the cooking trigger entity), the bypass sensor
+    a bypass entity.
     """
     controller = entry.runtime_data
     entities: list[BinarySensorEntity] = [ProblemSensor(controller)]
@@ -42,6 +43,8 @@ async def async_setup_entry(
         entities.append(
             DetectionSensor(controller, COOKING_ENTITY_KEY, AutoBoostKind.COOKING)
         )
+    if controller.options.has_bypass:
+        entities.append(BypassSensor(controller))
     async_add_entities(entities)
 
 
@@ -135,3 +138,42 @@ class DetectionSensor(PushedEntity, BinarySensorEntity):
         if decision is None:
             return None
         return any(boost.kind is self._kind for boost in decision.auto_boosts)
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, 1)
+
+
+class BypassSensor(PushedEntity, BinarySensorEntity):
+    """On while the bypass entity shows open (BHV-64).
+
+    Unknown while it shows neither position (for example "Auto") or is
+    unavailable. The attributes hold the wanted position and its reason.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.OPENING
+
+    def __init__(self, controller: VentilationController) -> None:
+        """Initialize the sensor."""
+        super().__init__(controller, BYPASS_ENTITY_KEY)
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True if the bypass is open."""
+        bypass = self.decision.bypass if self.decision else None
+        return bypass.position if bypass else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the wanted position, its reason and what it is based on."""
+        bypass = self.decision.bypass if self.decision else None
+        if bypass is None:
+            return None
+        return {
+            "target": "open" if bypass.open else "closed",
+            "reason": str(bypass.reason),
+            "indoor_temperature": _rounded(bypass.indoor_temperature),
+            "outdoor_temperature": _rounded(bypass.outdoor_temperature),
+            "indoor_dew_point": _rounded(bypass.indoor_dew_point),
+            "outdoor_dew_point": _rounded(bypass.outdoor_dew_point),
+        }

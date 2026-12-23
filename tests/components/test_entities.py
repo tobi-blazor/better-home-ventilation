@@ -218,6 +218,7 @@ async def test_sensor_device_classes_and_options(
         "boost",
         "shower",
         "cooking",
+        "bypass_boost",
         "off",
         "safety_off",
     ]
@@ -337,6 +338,7 @@ async def test_sensors_follow_the_decision(
         "boost",
         "shower",
         "cooking",
+        "bypass_boost",
     }
     assert attributes["co2_max"] == 800
     assert attributes["co2_max_entity"] == "sensor.living_room_co2"

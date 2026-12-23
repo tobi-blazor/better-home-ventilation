@@ -110,6 +110,31 @@ CONF_COOKING_MAX_DURATION: Final = "cooking_max_duration"
 CONF_AUTO_BOOST_QUIET_CAP: Final = "auto_boost_quiet_cap"
 CONF_AUTO_BOOST_COOLDOWN: Final = "auto_boost_cooldown"
 
+# --- Options step `summer` (0.4) ---------------------------------------------
+# section `season`
+CONF_OUTDOOR_TEMPERATURE_SENSOR: Final = "outdoor_temperature_sensor"
+CONF_SEASON_THRESHOLD: Final = "season_threshold"
+CONF_SEASON_HYSTERESIS: Final = "season_hysteresis"
+CONF_SEASON_ENTITY: Final = "season_entity"
+CONF_SEASON_SUMMER_STATES: Final = "season_summer_states"
+# section `bypass`
+CONF_BYPASS_ENTITY: Final = "bypass_entity"
+CONF_INDOOR_TEMPERATURE_SENSORS: Final = "indoor_temperature_sensors"
+CONF_OUTDOOR_HUMIDITY_SENSOR: Final = "outdoor_humidity_sensor"
+CONF_BYPASS_LOCK_ENTITY: Final = "bypass_lock_entity"
+CONF_BYPASS_INDOOR_TARGET: Final = "bypass_indoor_target"
+CONF_BYPASS_HYSTERESIS: Final = "bypass_hysteresis"
+CONF_BYPASS_TEMPERATURE_DIFFERENCE: Final = "bypass_temperature_difference"
+CONF_BYPASS_DEW_POINT_MARGIN: Final = "bypass_dew_point_margin"
+CONF_BYPASS_OUTDOOR_MIN: Final = "bypass_outdoor_min"
+# section `bypass_boost`
+CONF_BYPASS_BOOST_ENABLED: Final = "bypass_boost_enabled"
+CONF_BYPASS_BOOST_FLOW: Final = "bypass_boost_flow"
+CONF_BYPASS_BOOST_NIGHT_FLOW: Final = "bypass_boost_night_flow"
+# step `bypass_positions`
+CONF_BYPASS_OPEN_STATE: Final = "bypass_open_state"
+CONF_BYPASS_CLOSED_STATE: Final = "bypass_closed_state"
+
 # --- Options step `safety` (0.2) ---------------------------------------------
 CONF_RESTART_CONFIRM_TIMEOUT: Final = "restart_confirm_timeout"
 CONF_SAFETY_WHEN_DISABLED: Final = "safety_when_disabled"
@@ -201,17 +226,28 @@ DEFAULTS: Final[Mapping[str, OptionValue]] = MappingProxyType(
         CONF_COOKING_TRIGGER_RUN_ON: 15 * _MINUTE,
         CONF_COOKING_MAX_DURATION: 90 * _MINUTE,
         CONF_AUTO_BOOST_COOLDOWN: 10 * _MINUTE,
+        # 0.4: options step `summer`
+        CONF_SEASON_THRESHOLD: 15,
+        CONF_SEASON_HYSTERESIS: 2,
+        CONF_BYPASS_INDOOR_TARGET: 24,
+        CONF_BYPASS_HYSTERESIS: 1,
+        CONF_BYPASS_TEMPERATURE_DIFFERENCE: 2,
+        CONF_BYPASS_DEW_POINT_MARGIN: 1,
+        CONF_BYPASS_OUTDOOR_MIN: 10,
+        CONF_BYPASS_BOOST_ENABLED: True,
     }
 )
 
 #: Options minor version of the config entry (``ConfigFlow.MINOR_VERSION``).
 #: 1 = phase 0.1, 2 = phase 0.2 (options steps `safety` and `notifications`),
-#: 3 = phase 0.3 (sections `shower`, `cooking`, `common` of the step `boosts`).
-OPTIONS_MINOR_VERSION: Final = 3
+#: 3 = phase 0.3 (sections `shower`, `cooking`, `common` of the step `boosts`),
+#: 4 = phase 0.4 (step `summer`).
+OPTIONS_MINOR_VERSION: Final = 4
 
 #: Keys added per options minor version; their defaults come from ``DEFAULTS``,
 #: from the stored max flow (:data:`MAX_FLOW_SHARES`) or, for lists, are an
-#: empty list. ``cooking_trigger`` is optional and has no default.
+#: empty list. Optional entities (``cooking_trigger``, the season, outdoor and
+#: bypass entities) have no default.
 ADDED_IN_MINOR_VERSION: Final[Mapping[int, tuple[str, ...]]] = MappingProxyType(
     {
         2: (
@@ -243,6 +279,20 @@ ADDED_IN_MINOR_VERSION: Final[Mapping[int, tuple[str, ...]]] = MappingProxyType(
             CONF_AUTO_BOOST_QUIET_CAP,
             CONF_AUTO_BOOST_COOLDOWN,
         ),
+        4: (
+            CONF_SEASON_THRESHOLD,
+            CONF_SEASON_HYSTERESIS,
+            CONF_SEASON_SUMMER_STATES,
+            CONF_INDOOR_TEMPERATURE_SENSORS,
+            CONF_BYPASS_INDOOR_TARGET,
+            CONF_BYPASS_HYSTERESIS,
+            CONF_BYPASS_TEMPERATURE_DIFFERENCE,
+            CONF_BYPASS_DEW_POINT_MARGIN,
+            CONF_BYPASS_OUTDOOR_MIN,
+            CONF_BYPASS_BOOST_ENABLED,
+            CONF_BYPASS_BOOST_FLOW,
+            CONF_BYPASS_BOOST_NIGHT_FLOW,
+        ),
     }
 )
 
@@ -254,6 +304,8 @@ LIST_OPTIONS: Final = frozenset(
         CONF_NOTIFY_SERVICES,
         CONF_BATHROOM_HUMIDITY_SENSORS,
         CONF_COOKING_SENSORS,
+        CONF_SEASON_SUMMER_STATES,
+        CONF_INDOOR_TEMPERATURE_SENSORS,
     }
 )
 
@@ -271,8 +323,8 @@ def migrate_options(options: Mapping[str, Any], from_minor: int) -> dict[str, An
     Every key added after ``from_minor`` gets its default; values that are
     already present are kept (docs/spec/01-configuration.md#principles: new
     options are added by a migration, never by changing code defaults).
-    Defaults relative to the max flow (0.3: the auto boost levels and the
-    quiet cap) are calculated from the stored ``max_flow``. A ``from_minor``
+    Defaults relative to the max flow (the auto boost levels, the quiet
+    cap and the bypass boost flows) are calculated from the stored ``max_flow``. A ``from_minor``
     at or above :data:`OPTIONS_MINOR_VERSION` returns a copy.
     """
     result = dict(options)
@@ -301,6 +353,9 @@ MAX_FLOW_SHARES: Final[Mapping[str, float]] = MappingProxyType(
         CONF_SHOWER_LEVEL: 0.625,
         CONF_COOKING_LEVEL: 0.625,
         CONF_AUTO_BOOST_QUIET_CAP: 0.50,
+        # 0.4
+        CONF_BYPASS_BOOST_FLOW: 0.75,
+        CONF_BYPASS_BOOST_NIGHT_FLOW: 0.50,
     }
 )
 

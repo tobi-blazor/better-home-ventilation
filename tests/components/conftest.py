@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .common import (
     BATHROOM_HUMIDITY,
+    BYPASS_SELECT,
     CO2_BEDROOM,
     CO2_LIVING,
     CONTROL_MODE,
@@ -18,11 +19,15 @@ from .common import (
     HOB_POWER,
     HUMIDITY_BEDROOM,
     HUMIDITY_LIVING,
+    INDOOR_TEMPERATURE,
     KITCHEN_VOC,
     NUMBER_FLOW,
     NUMBER_PERCENT,
     NUMBER_RAW,
+    OUTDOOR_HUMIDITY,
+    OUTDOOR_TEMPERATURE,
     PERSON,
+    SEASON_BOOLEAN,
     SELECT_SINGLE,
     SELECT_STAGES,
     STAGE_OPTIONS,
@@ -73,6 +78,16 @@ def entities(hass: HomeAssistant) -> None:
     hass.states.async_set(KITCHEN_VOC, "100", {"unit_of_measurement": "ppb"})
     hass.states.async_set(HOB_POWER, "0", {"unit_of_measurement": "W"})
     hass.states.async_set(PERSON, "home")
+    celsius = {"device_class": "temperature", "unit_of_measurement": "°C"}
+    hass.states.async_set(OUTDOOR_TEMPERATURE, "18", celsius)
+    hass.states.async_set(INDOOR_TEMPERATURE, "26", celsius)
+    hass.states.async_set(
+        OUTDOOR_HUMIDITY, "50", {"device_class": "humidity", "unit_of_measurement": "%"}
+    )
+    hass.states.async_set(SEASON_BOOLEAN, "on")
+    hass.states.async_set(
+        BYPASS_SELECT, "Auto", {"options": ["Auto", "Closed", "Open"]}
+    )
     hass.states.async_set(STANDBY_SWITCH, "off")
     hass.states.async_set(
         CONTROL_MODE,
