@@ -1,6 +1,7 @@
-"""Sensors: setpoint, reason, mode, end time and season (BHV-51, BHV-23, BHV-64).
+"""Sensors: setpoint, reason, mode, end time, season and window hint.
 
-docs/spec/04-interface.md#entities and #setpoint-attributes.
+docs/spec/04-interface.md#entities and #setpoint-attributes (BHV-51, BHV-23,
+BHV-64, BHV-74).
 """
 
 from __future__ import annotations
@@ -17,9 +18,9 @@ from homeassistant.const import UnitOfVolumeFlowRate
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SEASON_ENTITY_KEY
+from .const import SEASON_ENTITY_KEY, WINDOW_HINT_ENTITY_KEY
 from .controller import BetterVentilationConfigEntry, VentilationController
-from .engine.models import Decision, Mode, Reason, Season
+from .engine.models import Decision, Mode, Reason, Season, WindowHint
 from .entity import PushedEntity
 
 PARALLEL_UPDATES = 0
@@ -43,6 +44,8 @@ async def async_setup_entry(
     ]
     if controller.options.has_season:
         entities.append(SeasonSensor(controller))
+    if controller.options.window_hints_enabled:
+        entities.append(WindowHintSensor(controller))
     async_add_entities(entities)
 
 
@@ -186,4 +189,40 @@ class SeasonSensor(PushedEntity, SensorEntity):
         return {
             "outdoor_mean": round(mean, 1) if mean is not None else None,
             "outdoor_mean_hours": decision.outdoor_mean_hours,
+        }
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, 1)
+
+
+class WindowHintSensor(PushedEntity, SensorEntity):
+    """Whether opening or closing windows pays off now, and why (BHV-74)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(self, controller: VentilationController) -> None:
+        """Initialize the sensor."""
+        super().__init__(controller, WINDOW_HINT_ENTITY_KEY)
+        self._attr_options = [str(hint) for hint in WindowHint]
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the hint."""
+        window = self.decision.window if self.decision else None
+        return str(window.hint) if window else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the reason, the open windows and what the hint is based on."""
+        window = self.decision.window if self.decision else None
+        if window is None:
+            return None
+        return {
+            "reason": str(window.reason) if window.reason else None,
+            "open_windows": list(window.open_windows),
+            "indoor_temperature": _rounded(window.indoor_temperature),
+            "outdoor_temperature": _rounded(window.outdoor_temperature),
+            "indoor_dew_point": _rounded(window.indoor_dew_point),
+            "outdoor_dew_point": _rounded(window.outdoor_dew_point),
         }

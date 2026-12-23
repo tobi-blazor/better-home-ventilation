@@ -24,11 +24,12 @@ Milestones and tasks for implementing the [specification](spec/README.md). The s
 | [M10](#m10-diagnostics-repairs-voice-replay-release-020) | 0.2 | diagnostics, repairs, intents, replay tool, release 0.2.0 | M8, M9 | 3–5 |
 | [M11](#m11-automatic-boosts-release-030) | 0.3 | shower and cooking detection, release 0.3.0 | M10 | 4–6 |
 | [M12](#m12-summer-and-bypass-release-040) | 0.4 | season detection, bypass control, bypass boost, release 0.4.0 | M11 | 5–8 |
-| [M13](#m13-release-10) | 1.0 | public repository, license, brands, HACS default | M12 | 2–4 |
-| | | | **total** | **≈ 51–72** |
+| [M14](#m14-window-hints-release-050) | 0.5 | window hints with notifications, release 0.5.0 | M12 | 3–4 |
+| [M13](#m13-release-10) | 1.0 | public repository, license, brands, HACS default | M14 | 2–4 |
+| | | | **total** | **≈ 54–76** |
 
 ```text
-M0 → M1 ─┬─ M2 ─┬─ M4 → M5 → M6 → M7 ─┬─ M8 ─┬─ M10 → M11 → M12 → M13
+M0 → M1 ─┬─ M2 ─┬─ M4 → M5 → M6 → M7 ─┬─ M8 ─┬─ M10 → M11 → M12 → M14 → M13
          └─ M3 ─┘                      └─ M9 ─┘
 ```
 
@@ -243,6 +244,16 @@ Spec: [07-summer.md](spec/07-summer.md) (BHV-60–64), requirements decided 2026
 - [x] Options (step `summer` and `bypass_positions`, migration 1.3 → 1.4), translations en/de
 - [x] Glue: bypass actuator adapter (select/switch), entities for season and bypass, logbook
 - [ ] Real installation in summer: free cooling at night, no humid air in, `CHANGELOG.md`, tag `v0.4.0`
+
+## M14 Window hints, release 0.5.0
+
+Spec: [08-windows.md](spec/08-windows.md) (BHV-70–74), from [issue 25](https://github.com/tobi-blazor/better-home-ventilation/issues/25). Added after the plan was written, hence the number.
+
+- [x] Details (Q16) and spec, decided on request of the owner (2026-12-23)
+- [x] Engine: reasons to open and close, waiting time and hysteresis, notifications, persistence, tests
+- [x] Options (step `windows`, `notify_windows`, migration 1.4 → 1.5), sensor `window_hint`, translations en/de
+- [ ] Owner: confirm hints instead of window control, and the default values
+- [ ] Real installation: hints plausible and not annoying, `CHANGELOG.md`, tag `v0.5.0`
 
 ## M13 Release 1.0
 

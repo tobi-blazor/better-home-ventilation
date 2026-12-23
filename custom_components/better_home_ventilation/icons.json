@@ -129,6 +129,14 @@
           "summer": "mdi:white-balance-sunny",
           "winter": "mdi:snowflake"
         }
+      },
+      "window_hint": {
+        "default": "mdi:window-closed-variant",
+        "state": {
+          "none": "mdi:window-closed-variant",
+          "open": "mdi:window-open-variant",
+          "close": "mdi:window-closed-variant"
+        }
       }
     },
     "switch": {

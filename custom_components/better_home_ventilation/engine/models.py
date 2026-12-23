@@ -116,6 +116,28 @@ class BypassReason(StrEnum):
     STARTUP = "startup"
 
 
+class WindowHint(StrEnum):
+    """What to do with the windows (BHV-70, 08-windows.md)."""
+
+    NONE = "none"
+    OPEN = "open"
+    CLOSE = "close"
+
+
+class WindowReason(StrEnum):
+    """Why windows should be opened or closed (BHV-71, BHV-72)."""
+
+    CO2 = "co2"
+    COOLING = "cooling"
+    HUMIDITY = "humidity"
+    WARNING = "warning"
+    ALARM = "alarm"
+    BLOCKED = "blocked"
+    HEAT = "heat"
+    HUMID = "humid"
+    COLD = "cold"
+
+
 class Source(StrEnum):
     """Origin of a command, for the logbook (03-modes.md#commands)."""
 
@@ -220,6 +242,8 @@ class NotifyKind(StrEnum):
     #: The reminder while control is disabled: its action switches control
     #: on instead of ``resume()``, which has nothing to end then.
     REMINDER_CONTROL_OFF = "reminder_control_off"
+    WINDOW_OPEN = "window_open"
+    WINDOW_CLOSE = "window_close"
 
 
 class NotificationTag(StrEnum):
@@ -227,6 +251,7 @@ class NotificationTag(StrEnum):
 
     SAFETY = "safety"
     REMINDER = "reminder"
+    WINDOW = "window"
 
 
 #: Tag of each notification kind (``restart`` and ``restarted`` replace
@@ -238,6 +263,8 @@ NOTIFY_TAGS: Final = {
     NotifyKind.RESTARTED: NotificationTag.SAFETY,
     NotifyKind.REMINDER: NotificationTag.REMINDER,
     NotifyKind.REMINDER_CONTROL_OFF: NotificationTag.REMINDER,
+    NotifyKind.WINDOW_OPEN: NotificationTag.WINDOW,
+    NotifyKind.WINDOW_CLOSE: NotificationTag.WINDOW,
 }
 
 
@@ -472,6 +499,12 @@ class Options:
     bypass_boost_enabled: bool
     bypass_boost_flow: float
     bypass_boost_night_flow: float
+    window_hints_enabled: bool
+    window_sensors: tuple[str, ...]
+    window_alarm_entity: str | None
+    window_block_entity: str | None
+    window_co2: float
+    window_airing_duration: timedelta
     readiness_conditions: tuple[ReadinessCondition, ...] = ()
     warning_sources: tuple[WarningSource, ...] = ()
 
@@ -496,6 +529,14 @@ class Options:
         return bool(
             self.bypass_entity and self.bypass_open_state and self.bypass_closed_state
         )
+
+    @property
+    def window_entities(self) -> tuple[str, ...]:
+        """Entities read only by the window hints; none while they are off."""
+        if not self.window_hints_enabled:
+            return ()
+        optional = (self.window_alarm_entity, self.window_block_entity)
+        return (*self.window_sensors, *(item for item in optional if item))
 
     @classmethod
     def from_mapping(
@@ -612,6 +653,12 @@ class Options:
             bypass_boost_enabled=bool(values[opt.CONF_BYPASS_BOOST_ENABLED]),
             bypass_boost_flow=float(values[opt.CONF_BYPASS_BOOST_FLOW]),
             bypass_boost_night_flow=float(values[opt.CONF_BYPASS_BOOST_NIGHT_FLOW]),
+            window_hints_enabled=bool(values[opt.CONF_WINDOW_HINTS_ENABLED]),
+            window_sensors=_entity_list(values.get(opt.CONF_WINDOW_SENSORS)),
+            window_alarm_entity=_optional_str(values.get(opt.CONF_WINDOW_ALARM_ENTITY)),
+            window_block_entity=_optional_str(values.get(opt.CONF_WINDOW_BLOCK_ENTITY)),
+            window_co2=float(values[opt.CONF_WINDOW_CO2]),
+            window_airing_duration=_seconds(values[opt.CONF_WINDOW_AIRING_DURATION]),
             readiness_conditions=tuple(readiness_conditions),
             warning_sources=tuple(warning_sources),
         )
@@ -870,6 +917,16 @@ class SafetyRestore:
 
 
 @dataclass(frozen=True, kw_only=True)
+class WindowNotice:
+    """Last notification of a window hint; ``shown`` until it is cleared (BHV-73)."""
+
+    hint: WindowHint
+    reason: WindowReason
+    at: datetime
+    shown: bool
+
+
+@dataclass(frozen=True, kw_only=True)
 class ControllerState:
     """State of the controller (docs/spec/03-modes.md#controller-state).
 
@@ -902,6 +959,8 @@ class ControllerState:
     #: Wanted bypass position and when it last changed to closed.
     bypass_open: bool = False
     bypass_closed_since: datetime | None = None
+    #: Last notification of a window hint.
+    window_notice: WindowNotice | None = None
     # runtime only
     started: bool = False
     written_since_start: bool = False
@@ -931,6 +990,11 @@ class ControllerState:
     #: State last wanted from the bypass entity and the attempts to set it.
     bypass_target: str | None = None
     bypass_trackers: Mapping[str, ReadinessTracker] = field(default_factory=dict)
+    #: Current window hint, the hint waiting to become one (since when), and
+    #: since when a window has been open.
+    window_hint: tuple[WindowHint, WindowReason] | None = None
+    window_waiting: tuple[WindowHint, datetime] | None = None
+    window_open_since: datetime | None = None
 
 
 # --- Decision ----------------------------------------------------------------
@@ -989,6 +1053,19 @@ class BypassDecision:
 
 
 @dataclass(frozen=True, kw_only=True)
+class WindowDecision:
+    """Window hint and what it is based on (BHV-74); temperatures in °C."""
+
+    hint: WindowHint
+    reason: WindowReason | None
+    open_windows: tuple[str, ...] = ()
+    indoor_temperature: float | None = None
+    outdoor_temperature: float | None = None
+    indoor_dew_point: float | None = None
+    outdoor_dew_point: float | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class Decision:
     """Result of one evaluation (docs/spec/02-control.md#decision-record).
 
@@ -1008,6 +1085,8 @@ class Decision:
     Summer operation (0.4): ``season`` (None: unknown or not configured), the
     rolling ``outdoor_mean`` with the number of hours behind it, and
     ``bypass`` (None without a bypass).
+
+    ``window`` (0.5) is the window hint, None while the hints are off.
     """
 
     time: datetime
@@ -1037,6 +1116,7 @@ class Decision:
     outdoor_mean: float | None = None
     outdoor_mean_hours: int = 0
     bypass: BypassDecision | None = None
+    window: WindowDecision | None = None
 
     @property
     def reasons(self) -> tuple[Reason, ...]:
@@ -1124,6 +1204,8 @@ class Notify:
     - ``restarted``: no data.
     - ``reminder``: ``off_since`` is the start of the off state.
     - ``reminder_control_off``: as ``reminder``, while control is disabled.
+    - ``window_open``, ``window_close``: ``window`` is the reason of the hint,
+      ``open_windows`` the open windows.
 
     The engine always emits them; the glue sends nothing if the matching
     ``notify_*`` option is off.
@@ -1134,6 +1216,8 @@ class Notify:
     restart_at: datetime | None = None
     off_since: datetime | None = None
     off_blocked_by: WriteBlock | None = None
+    window: WindowReason | None = None
+    open_windows: tuple[str, ...] = ()
 
     @property
     def tag(self) -> NotificationTag:

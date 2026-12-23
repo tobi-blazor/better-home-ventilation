@@ -99,6 +99,9 @@ Time is always injected (`now` parameter in the engine, `freezer` fixture in com
 | E62 | bypass conditions one by one, thresholds while open, re-opening after 5 and 10 min, select on "Auto" (BHV-61) | reason in the order of [07-summer.md](07-summer.md#bypass-position-bhv-61); hysteresis; `waiting`; set to the open or closed option |
 | E63 | bypass ignores writes, unavailable, control disabled, readiness not met, pause, startup grace (BHV-61) | retries every 60 s, `bypass_mismatch` after 3; `actuator_unavailable` and the flow is still written; no bypass write; position held |
 | E64 | bypass boost: off, higher demand, night window, quiet profile, night cap 0, away, dry, fallback, user boost (BHV-62, BHV-63) | the higher flow wins, own night cap without dead band, away does not stop it, dry does |
+| E65 | window hints to open: CO₂, cooling, humidity, each with its waiting time, end and missing values; armed, raining, nobody home, window open (BHV-70, BHV-71) | `open` with reason after 10 min, hysteresis; otherwise `none`; the flow is unchanged |
+| E66 | window hints to close: warning and override, alarm, block entity, heat, humid air, airing in winter, unavailable inputs (BHV-72) | `close` with reason, the first three at once; `cold` counted per airing |
+| E67 | notification of a hint: night window, repeat within 2 h, changed reason, restart, hints switched off (BHV-73) | sent once, waits for the morning, cleared when outdated |
 
 ## Warning text fixture
 
@@ -141,6 +144,7 @@ Constructed headlines are marked as such in the fixture. Real messages that were
 | C15 | engine import guard: `engine/` imports without `homeassistant` installed in `sys.modules` |
 | C16 | intents: boost/pause/resume/status handlers (0.2) |
 | C17 | summer (0.4): entities only when configured, select and switch bypass opened and closed, bypass boost, event and logbook, °F sensors, failing bypass call, rename, diagnostics, steps `summer` and `bypass_positions` with every error |
+| C18 | window hints (0.5): step `windows` with every error, sensor only while switched on, notifications with window names, `notify_windows` off, diagnostics, repair targets |
 
 ## Replay
 
@@ -172,4 +176,5 @@ Details (decided 2026-10-29 for M10):
 - [ ] Set the unit's control mode to a wrong value by hand: readiness auto-correction restores it (if configured), the `better_home_ventilation_readiness_corrected` event fires and the logbook shows the state change of the readiness entity
 - [ ] Setpoint, reason and mode are recorded in history; logbook shows every mode change with its trigger
 - [ ] Summer (0.4): on a cool dry night the bypass opens and the flow rises to the night cap, in the morning it closes; on a humid night it stays closed with the reason `outdoor_humid`; the unit takes both positions and no `bypass_mismatch` appears
+- [ ] Window hints (0.5): over a few weeks the hints are plausible and not annoying; `close` when the alarm is armed with an open window
 - [ ] Four weeks of heating season: writes per day, reason shares and humidity percentiles are plausible (replay or history)

@@ -14,6 +14,7 @@ This specification describes **what** the integration does and the binding desig
 | [05-architecture.md](05-architecture.md) | module layout, pure engine vs. HA glue, HA APIs, tooling, CI, releases |
 | [06-testing.md](06-testing.md) | test strategy, test scenarios, replay of recorded data, acceptance |
 | [07-summer.md](07-summer.md) | season, bypass control with dew point check, bypass boost (phase 0.4) |
+| [08-windows.md](08-windows.md) | hints to open or close windows (phase 0.5) |
 
 Requirement keywords: **must** = required for the phase it is assigned to, **should** = planned, may slip to a later phase, **could** = idea / backlog.
 
@@ -123,6 +124,18 @@ Decided 2026-10-21; the details (thresholds, sensors, dew point calculation, wri
 | BHV-63 | must | **Bypass boost at night:** an own cap for the night window, independent of the quiet limit (0 = no bypass boost at night) | 0.4 |
 | BHV-64 | should | Season, bypass position and its reason are visible as entities/attributes; bypass changes appear in the logbook | 0.4 |
 
+### Window hints
+
+Requested in [issue 25](https://github.com/tobi-blazor/better-home-ventilation/issues/25); details in [08-windows.md](08-windows.md) ([Q16](#open-questions)).
+
+| ID | Verb | Requirement | Phase |
+|---|---|---|---|
+| BHV-70 | must | **Window hint:** says whether opening or closing windows pays off now, and why. Off by default; it never moves a window and does not change the control | 0.5 |
+| BHV-71 | must | **Open** for stale air (CO₂), free cooling and drying, only if the outdoor air helps (temperature, dew point), and never with a warning, an armed alarm, a block entity (rain, storm) or an empty house | 0.5 |
+| BHV-72 | must | **Close** open windows (window contacts) at a warning, an armed alarm, the block entity, heat, humid outdoor air or after airing long enough in winter | 0.5 |
+| BHV-73 | should | Hints are sent to the phones without flooding them: waiting time, night window, repeat interval, cleared when the hint ends | 0.5 |
+| BHV-74 | should | The hint, its reason and its values are visible as an entity | 0.5 |
+
 ### Robustness and traceability
 
 | ID | Verb | Requirement | Phase |
@@ -147,6 +160,7 @@ Decided 2026-10-21; the details (thresholds, sensors, dew point calculation, wri
 | BHV-95 | Humidifier coordination |
 | BHV-96 | Multiple actuators / zones |
 | BHV-97 | Heat recovery monitoring: optional outdoor, supply and extract temperature sensors give a calculated efficiency sensor, η = (supply − outdoor) / (extract − outdoor), valid only with a temperature difference of about 8 K or more and the preheater off; a problem when it stays low in the heating season (e.g. bypass open, fouled exchanger). Not a control input: at typical efficiencies (≈ 0.9) it changes the demand by less than the dead band, and the winter problem is moisture, not heat (analysis 2026-10-16) |
+| BHV-98 | Moving motorised windows. Needs an owner decision about protection against trapped fingers, burglary and rain; until then the hint sensor (BHV-74) can trigger own automations |
 
 Outdoor air quality (smoke in the neighbourhood, PM above a threshold) is already covered by BHV-40: a threshold or template helper can be a warning source.
 
@@ -158,6 +172,7 @@ Outdoor air quality (smoke in the neighbourhood, PM above a threshold) is alread
 | 0.2 | safety shutdown with notifications, override, confirmed restart, reminders, voice intents, diagnostics, repairs, replay tool | full operation, replacing a blueprint/automation |
 | 0.3 | shower and cooking detection | comfort |
 | 0.4 | summer operation: season detection, bypass control with dew point check, bypass boost with night cap | summer comfort, free cooling |
+| 0.5 | window hints: when to open or close windows, with notifications | airing at the right time |
 | 1.0 | public repository, brands, HACS default listing, docs complete | other users |
 
 ### Scope of phase 0.1
@@ -202,3 +217,4 @@ To be verified during implementation. Each answer goes into the respective docum
 | Q13 | ~~Readiness gate and safety: an unmet readiness condition currently also blocks the safety TurnOff, so it can delay a safety shutdown. Should the safety off bypass the readiness gate?~~ **Answered 2026-10-30 (owner):** no, keep as implemented: the readiness gate also applies to the safety TurnOff. With an unmet condition the off is not written (corrected as usual, written once the condition is met) and the problem `not_ready` is reported (sensor and problem notification after `problem_delay`) | [02-control.md](02-control.md#readiness-and-availability) |
 | Q14 | ~~With `safety_when_disabled` off and control disabled, a warning sends no notification. Should it still notify?~~ **Answered 2026-10-30 (owner):** yes. The notification `safety_disabled` (option `notify_safety`, action `OK` only) says that the integration does not switch the unit off because control is off; it is cleared when the warning ends. Nothing is written | [03-modes.md](03-modes.md#safety-shutdown) |
 | Q15 | ~~A unit left stopped while control is disabled is in mode `disabled`, not an off state, so it gets no reminder (BHV-24). Should reminders also cover a stopped unit in `disabled`?~~ **Answered 2026-10-30 (owner):** yes. While control is disabled and the unit is stopped (off actuator stopped, or the actuator at its lowest value without one) the reminders apply as for an off state: first after `off_notice_after`, then every 24 h, with the reminder action; they stop when the unit runs again or control is switched on | [03-modes.md](03-modes.md#reminders-bhv-24) |
+| Q16 | ~~Window control or only hints ([issue 25](https://github.com/tobi-blazor/better-home-ventilation/issues/25)); which reasons, thresholds and notifications?~~ **Answered 2026-12-23** (from ventilation practice, on request of the owner to decide open questions; to be confirmed by the owner): hints only, moving windows is BHV-98; reasons and priorities in [08-windows.md](08-windows.md), CO₂ from 1400 ppm, cooling and dew point with the limits of the bypass, 10 minutes of airing in winter; off by default | [08-windows.md](08-windows.md) |

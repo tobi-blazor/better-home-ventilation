@@ -135,6 +135,14 @@ CONF_BYPASS_BOOST_NIGHT_FLOW: Final = "bypass_boost_night_flow"
 CONF_BYPASS_OPEN_STATE: Final = "bypass_open_state"
 CONF_BYPASS_CLOSED_STATE: Final = "bypass_closed_state"
 
+# --- Options step `windows` (0.5) --------------------------------------------
+CONF_WINDOW_HINTS_ENABLED: Final = "window_hints_enabled"
+CONF_WINDOW_SENSORS: Final = "window_sensors"
+CONF_WINDOW_ALARM_ENTITY: Final = "window_alarm_entity"
+CONF_WINDOW_BLOCK_ENTITY: Final = "window_block_entity"
+CONF_WINDOW_CO2: Final = "window_co2"
+CONF_WINDOW_AIRING_DURATION: Final = "window_airing_duration"
+
 # --- Options step `safety` (0.2) ---------------------------------------------
 CONF_RESTART_CONFIRM_TIMEOUT: Final = "restart_confirm_timeout"
 CONF_SAFETY_WHEN_DISABLED: Final = "safety_when_disabled"
@@ -143,6 +151,7 @@ CONF_SAFETY_WHEN_DISABLED: Final = "safety_when_disabled"
 CONF_NOTIFY_SERVICES: Final = "notify_services"
 CONF_NOTIFY_SAFETY: Final = "notify_safety"
 CONF_NOTIFY_REMINDERS: Final = "notify_reminders"
+CONF_NOTIFY_WINDOWS: Final = "notify_windows"
 CONF_NOTIFY_PROBLEMS: Final = "notify_problems"
 CONF_PAUSE_REMINDER_AFTER: Final = "pause_reminder_after"
 CONF_OFF_NOTICE_AFTER: Final = "off_notice_after"
@@ -235,14 +244,19 @@ DEFAULTS: Final[Mapping[str, OptionValue]] = MappingProxyType(
         CONF_BYPASS_DEW_POINT_MARGIN: 1,
         CONF_BYPASS_OUTDOOR_MIN: 10,
         CONF_BYPASS_BOOST_ENABLED: True,
+        # 0.5: options step `windows`
+        CONF_WINDOW_HINTS_ENABLED: False,
+        CONF_WINDOW_CO2: 1400,
+        CONF_WINDOW_AIRING_DURATION: 10 * _MINUTE,
+        CONF_NOTIFY_WINDOWS: True,
     }
 )
 
 #: Options minor version of the config entry (``ConfigFlow.MINOR_VERSION``).
 #: 1 = phase 0.1, 2 = phase 0.2 (options steps `safety` and `notifications`),
 #: 3 = phase 0.3 (sections `shower`, `cooking`, `common` of the step `boosts`),
-#: 4 = phase 0.4 (step `summer`).
-OPTIONS_MINOR_VERSION: Final = 4
+#: 4 = phase 0.4 (step `summer`), 5 = phase 0.5 (step `windows`).
+OPTIONS_MINOR_VERSION: Final = 5
 
 #: Keys added per options minor version; their defaults come from ``DEFAULTS``,
 #: from the stored max flow (:data:`MAX_FLOW_SHARES`) or, for lists, are an
@@ -293,6 +307,13 @@ ADDED_IN_MINOR_VERSION: Final[Mapping[int, tuple[str, ...]]] = MappingProxyType(
             CONF_BYPASS_BOOST_FLOW,
             CONF_BYPASS_BOOST_NIGHT_FLOW,
         ),
+        5: (
+            CONF_WINDOW_HINTS_ENABLED,
+            CONF_WINDOW_SENSORS,
+            CONF_WINDOW_CO2,
+            CONF_WINDOW_AIRING_DURATION,
+            CONF_NOTIFY_WINDOWS,
+        ),
     }
 )
 
@@ -306,6 +327,7 @@ LIST_OPTIONS: Final = frozenset(
         CONF_COOKING_SENSORS,
         CONF_SEASON_SUMMER_STATES,
         CONF_INDOOR_TEMPERATURE_SENSORS,
+        CONF_WINDOW_SENSORS,
     }
 )
 

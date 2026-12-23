@@ -4,7 +4,7 @@ Demand-controlled ventilation for central home ventilation units (MVHR / HRV / E
 
 One integration instead of a pile of helpers, template sensors and automations: pick the entity that sets your unit's flow and your room sensors in a dialog, and Better Home Ventilation calculates the flow the unit should run at, writes it calmly to the unit and tells you why it chose that value.
 
-> **Status: 0.3.0.** Contains the demand control, profiles, boost and pause, the safety shutdown on hazard warnings with phone notifications, voice control, diagnostics and repairs, and automatic boosts on showering and cooking. Summer operation with bypass control is in the main branch and comes with 0.4. See [Not included yet](#not-included-yet).
+> **Status: 0.3.0.** Contains the demand control, profiles, boost and pause, the safety shutdown on hazard warnings with phone notifications, voice control, diagnostics and repairs, and automatic boosts on showering and cooking. Summer operation with bypass control (0.4) and window hints (0.5) are not released yet. See [Not included yet](#not-included-yet).
 
 ## Contents
 
@@ -22,6 +22,7 @@ One integration instead of a pile of helpers, template sensors and automations: 
 - [How the setpoint is calculated](#how-the-setpoint-is-calculated)
 - [Automatic boosts](#automatic-boosts)
 - [Summer operation](#summer-operation)
+- [Window hints](#window-hints)
 - [When the setpoint is updated](#when-the-setpoint-is-updated)
 - [Entities](#entities)
 - [Actions](#actions)
@@ -150,7 +151,7 @@ The entry is created with all other settings at their defaults. Presence entitie
 
 ### Changing the settings later
 
-Open the integration page: in **Settings → Devices & services → Devices**, open the controller's device (named after the entry, for example "Ventilation") and follow its link to **Better Home Ventilation**. Select **Configure** on the entry. (From **Settings → Devices & services → Helpers**, the settings of any of its entities also offer the options.) The menu **Ventilation settings** offers the steps **Actuator**, **Inputs**, **Control**, **Boosts**, **Summer**, **Safety** and **Notifications**. Saving a step applies it right away (the entry is reloaded; a running boost or pause continues).
+Open the integration page: in **Settings → Devices & services → Devices**, open the controller's device (named after the entry, for example "Ventilation") and follow its link to **Better Home Ventilation**. Select **Configure** on the entry. (From **Settings → Devices & services → Helpers**, the settings of any of its entities also offer the options.) The menu **Ventilation settings** offers the steps **Actuator**, **Inputs**, **Control**, **Boosts**, **Summer**, **Windows**, **Safety** and **Notifications**. Saving a step applies it right away (the entry is reloaded; a running boost or pause continues).
 
 Readiness conditions are added on the same page with **Add readiness condition** ([below](#readiness-conditions)).
 
@@ -347,6 +348,21 @@ With a bypass entity the step **Bypass positions** follows: the state that means
 
 Errors: a needed sensor is missing (outdoor temperature and humidity, an indoor temperature, a room humidity sensor in **Inputs**); the bypass entity is already the actuator, the off actuator or a readiness condition; a sensor used in more than one input group; a flow outside its range; the same state for both positions; a season entity without summer states.
 
+### Windows
+
+How it works: [Window hints](#window-hints). The temperatures and the outdoor humidity come from **Summer** (a bypass is not needed).
+
+| Key | UI name | Default | Range | Meaning |
+|---|---|---|---|---|
+| `window_hints_enabled` | Window hints | off | | Creates the sensor **Window hint**. |
+| `window_sensors` | Window contacts | none | | Contacts of windows and patio doors (on = open). Without them there are only hints to open. |
+| `window_alarm_entity` | Alarm system | none | | No hint to open while it is armed; a hint to close if a window is still open. |
+| `window_block_entity` | Keep closed | none | | An entity that is on while windows should stay closed: rain, storm, pollen. |
+| `window_co2` | Open from CO₂ | 1400 ppm | 800–3000 | Hint to open when a room stays at this value for 10 minutes. |
+| `window_airing_duration` | Airing in winter | 10 min | | Hint to close after the windows have been open this long in winter. 0: no such hint. |
+
+Errors: hints without any input (a CO₂ sensor, a window contact, or an outdoor and an indoor temperature); an entity that does not exist.
+
 ### Safety
 
 | Key | UI name | Default | Meaning |
@@ -363,6 +379,7 @@ The warning sources themselves are added on the integration page ([below](#warni
 | `notify_services` | Phones | none | The `notify.mobile_app_*` services of the Home Assistant Companion apps that get the notifications. The list shows the services that exist when the step opens. Without a phone, notifications appear as persistent notifications in Home Assistant, without actions. |
 | `notify_safety` | Safety notifications | on | Safety shutdown with **Keep ventilating**, the restart question with **Restart now** and **Keep off**, and the restart notice. |
 | `notify_reminders` | Reminders | on | Reminder with **Resume** while the unit stays off, repeated every 24 hours; while the **Control** switch is off with **Turn control on**. |
+| `notify_windows` | Window hints | on | When opening windows helps or open windows should be closed ([window hints](#window-hints); only if they are switched on). |
 | `notify_problems` | Problem notifications | on | A notification when a problem persists longer than the problem delay; cleared when it is resolved. |
 | `pause_reminder_after` | Reminder for an indefinite pause after | 8 h | First reminder after a pause until resumed has lasted this long. At least 1 minute. |
 | `off_notice_after` | Reminder for other off states after | 24 h | First reminder after a timed pause or a safety shutdown has lasted this long, or the unit has stood still this long while the **Control** switch is off. At least 1 minute. |
@@ -456,6 +473,7 @@ The integration sends notifications to the phones selected in **Notifications** 
 | **Ventilation restarted** | nobody answered and the restart confirmation timeout passed | – |
 | **Ventilation off since 08:15** – "Moisture protection is inactive." | the unit has been off for the reminder time (8 h for a pause until resumed, 24 h otherwise), then every 24 hours. Also while the **Control** switch is off and the unit stands still (the off actuator is stopped, or without one the actuator is at its lowest value): after 24 h, counted from the start of a pause that stopped it. Removed when the unit runs again or control is switched on | **Resume**; while the **Control** switch is off **Turn control on** instead (switches **Control** on; the unit is started again if the integration had stopped it) |
 | **Ventilation problem** with the problem text | a problem persists longer than the problem delay (one notification per kind of problem) | – |
+| **Open windows** or **Close windows** with the reason and the open windows | a [window hint](#window-hints) | – |
 
 How it works:
 
@@ -603,6 +621,18 @@ Otherwise it is closed. Once open it stays open until the outdoor air is as warm
 - If the bypass does not react, the problem `bypass_mismatch` appears; the ventilation itself keeps running normally.
 - The bypass can only cool as far as the outdoor air allows. It is not an air conditioner.
 
+## Window hints
+
+Sometimes a window does more than the unit: on a cool evening after a hot day, with many guests, or while the unit is off. At other times an open window works against the house. Switch the hints on in **Windows** ([options](#windows)); the sensor **Window hint** then shows **Open windows**, **Close windows** or **No hint**, with the reason as an attribute.
+
+**Open** (only with all windows closed): `co2` (1400 ppm or more), `cooling` (summer, at least 24 °C indoors, cooler and drier outside; the limits are those of the bypass) and `humidity` (very humid indoors, drier outside). Never while a warning is active, the alarm is armed, the block entity is on or nobody is home.
+
+**Close** (only with an open window): `warning`, `alarm` (armed) and `blocked` (for example rain) at once; `heat` and `humid` in summer, `cold` after 10 minutes of airing in winter. The last three wait while the CO₂ is still high.
+
+Other reasons than the three immediate ones must hold for 10 minutes. The phones get a notification (**Notifications → Window hints**), removed when the hint ends; in the night window only for the three immediate reasons, and the same hint again after 2 hours at the earliest.
+
+The integration never moves a window, and the hints do not change the flow. For motorised windows you can use the sensor in your own automation; protection against trapped fingers, rain and burglary is then up to you.
+
 ## When the setpoint is updated
 
 The integration is event driven; it does not poll anything.
@@ -643,6 +673,7 @@ All entities belong to one device per entry (named after the entry, model "Deman
 | Cooking detected | `binary_sensor.ventilation_cooking_detected` | | Only with kitchen sensors or a cooking trigger (0.3). On while a cooking boost is active. |
 | Season | `sensor.ventilation_season` | | Only with an outdoor temperature sensor or a season entity (0.4). Summer or Winter; unknown until values of 18 hours exist. Attributes `outdoor_mean`, `outdoor_mean_hours`. |
 | Bypass | `binary_sensor.ventilation_bypass` | | Only with a bypass entity (0.4). On while the bypass entity shows open; unknown for any other state. Attributes `target`, `reason`, `indoor_temperature`, `outdoor_temperature`, `indoor_dew_point`, `outdoor_dew_point`. |
+| Window hint | `sensor.ventilation_window_hint` | | Only with window hints switched on (0.5). No hint, Open windows or Close windows. Attributes `reason`, `open_windows`, `indoor_temperature`, `outdoor_temperature`, `indoor_dew_point`, `outdoor_dew_point`. |
 | Safety override | `switch.ventilation_safety_override` | | Only with a warning source. On: the active warnings are overridden and the unit keeps running. Off: an active warning switches the unit off again. Without an active warning turning it on has no effect. |
 
 ### Setpoint attributes
@@ -762,7 +793,7 @@ Repair issues appear under **Settings → System → Repairs**.
 - the last 100 decisions (mode, reason, setpoint, every contribution, limits, invalid inputs, problems, why nothing was written),
 - the current problems and warnings.
 
-The selected phones (notify services) are removed from the file, entity attributes are not included, and the states of `person` and `device_tracker` entities are reduced to `home` / `not_home`. Warning texts are included as received.
+The selected phones (notify services) are removed from the file, entity attributes are not included, and the states of `person` and `device_tracker` entities are reduced to `home` / `not_home`, that of an alarm system to `armed` / `disarmed`. Warning texts are included as received.
 
 ## Replay of recorded history
 

@@ -46,6 +46,7 @@ Each evaluation:
 | cooking | `cooking_sensors`, `cooking_trigger` | cooking detector only |
 | presence | `presence_entities` | away |
 | summer | `outdoor_temperature_sensor`, `outdoor_humidity_sensor`, `indoor_temperature_sensors`, `season_entity`, `bypass_lock_entity` | season and bypass only ([07-summer.md](07-summer.md)) |
+| windows (0.5) | `window_sensors`, `window_alarm_entity`, `window_block_entity` | window hints only ([08-windows.md](08-windows.md)); read only while the hints are on |
 | actuator | actuator, off actuator | current value, availability |
 | readiness | readiness entities | readiness |
 | warnings | `warning_source` subentries | safety ([03-modes.md](03-modes.md#warning-sources)) |
@@ -261,6 +262,7 @@ Every evaluation produces a `Decision`:
 time, mode, profile, reason, reasons (derived from reason), setpoint (after shaping, flow), target (before shaping), written (flow or None),
 contributions {minimum, co2, humidity_high, fallback, boost, shower, cooking, bypass_boost},
 season, outdoor_mean, outdoor_mean_hours, bypass {open, reason, position, indoor/outdoor temperature and dew point} (None without configuration, 0.4),
+window {hint, reason, open_windows, indoor/outdoor temperature and dew point} (None while the hints are off, 0.5),
 inputs {co2_max, co2_max_entity, h_max, h_max_entity, h_mean, presence_home},
 limits [..], invalid_inputs [..], problems [..], ends_at, write_blocked_by (None | grace | interval | deadband | disabled | not_ready | unavailable)
 ```

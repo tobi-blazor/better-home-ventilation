@@ -60,6 +60,7 @@ custom_components/better_home_ventilation/
     mapping.py         flow <-> native mapping (pure part)
     detector.py        rise detector
     summer.py          season, dew point, bypass decision and writing, bypass boost (0.4)
+    windows.py         window hints and their notifications (0.5)
     safety.py          triggers, filters, warning/incident keys, severity normalisation, HTML-to-text (pure; providers use it)
     serialize.py       ControllerState <-> dict for the store, migrations
 tests/

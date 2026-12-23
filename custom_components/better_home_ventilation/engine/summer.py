@@ -129,7 +129,7 @@ def update_season(
 
 
 @dataclass(frozen=True, kw_only=True)
-class _Air:
+class Air:
     """Temperatures and dew points in °C, None if not known."""
 
     indoor: float | None
@@ -138,12 +138,13 @@ class _Air:
     outdoor_dew_point: float | None
 
 
-def _air(readings: Readings) -> _Air:
+def read_air(readings: Readings) -> Air:
+    """Mean indoor and outdoor temperature with their dew points."""
     temperatures = [value for _, value in readings.indoor_temperature]
     indoor = sum(temperatures) / len(temperatures) if temperatures else None
     humidity = readings.summary().h_mean
     outdoor = readings.outdoor_temperature
-    return _Air(
+    return Air(
         indoor=indoor,
         outdoor=outdoor,
         indoor_dew_point=(
@@ -170,7 +171,7 @@ def _locked(states: Mapping[str, InputValue], options: Options) -> bool:
 def _wanted(
     state: ControllerState,
     states: Mapping[str, InputValue],
-    air: _Air,
+    air: Air,
     options: Options,
     now: datetime,
 ) -> BypassReason:
@@ -233,7 +234,7 @@ def decide_bypass(
     """Decide the bypass position; held in the off modes and the startup grace."""
     if not options.has_bypass:
         return replace(state, bypass_open=False, bypass_closed_since=None), None
-    air = _air(readings)
+    air = read_air(readings)
     if mode in OFF_MODES:
         reason = BypassReason.UNIT_OFF
     elif in_grace:
